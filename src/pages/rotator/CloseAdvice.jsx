@@ -1,6 +1,6 @@
 import { closeAdvice, shortName } from './rotatorCharts.js';
 
-// 收盘调仓提示：14:56 定信号，盘后固定价格（15:05–15:30，按收盘价）手动换。只提示，不下单。
+// 收盘调仓提示：14:56 定信号，14:57–15:00 收盘集合竞价卖出，15:05–15:30 盘后固定价格买入，都按收盘价、手动下单。只提示，不下单。
 export default function CloseAdvice({ close, rows, holding, cheapest, gap }) {
   const name = (code) => {
     const r = (rows || []).find((x) => x.code === code);
@@ -21,7 +21,7 @@ export default function CloseAdvice({ close, rows, holding, cheapest, gap }) {
         <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{advice.final ? '今日 14:56 已定' : '预估 · 14:56 定'}</span>
       </div>
       <div className={hit && advice.final ? 'font-semibold' : ''}>{advice.text}</div>
-      {hit && advice.final ? <div className="text-xs text-muted-foreground">盘后 15:05–15:30 按收盘价成交，需自己下单；卖出成交后再买入。</div> : null}
+      {hit && advice.final ? <div className="text-xs text-muted-foreground">14:57–15:00 集合竞价卖出，15:05–15:30 盘后按收盘价买入，需自己下单；盘后没买到的部分当晚是现金。</div> : null}
     </div>
   );
 }
