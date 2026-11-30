@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { KeyRound, Loader2, LogOut, UserRound, X } from 'lucide-react';
+import { KeyRound, Loader2, LogOut, UserRound, Wrench, X } from 'lucide-react';
 import { useRbac } from '../app/rbac/useRbac.js';
 import { clearRbacState, notifyServerLogout } from '../app/rbac/rbacStore.js';
 import { RoleAvatar, RoleList } from './rbac/role-badge.jsx';
@@ -273,6 +273,15 @@ export function AccountMenu({ initialOpen = false, open: controlledOpen, onClose
           <InvitePanel session={session} />
           <LoginSyncPendingEntry onOpened={closeMenu} />
           <GettingStartedEntry loggedIn accessOf={(tab) => evaluateTabAccess(rbac, tab)} onOpened={closeMenu} />
+          <button
+            type="button"
+            className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            onClick={() => { closeMenu(); window.dispatchEvent(new CustomEvent('workspace:navigate', { detail: { tab: 'dataRepair' } })); }}
+          >
+            <Wrench className="h-4 w-4 text-amber-600" aria-hidden="true" />
+            <span className="flex-1">数据修复</span>
+            <span className="text-[11px] font-normal text-slate-400">检查并修复异常流水</span>
+          </button>
           <PrivacyNotice variant="row" />
           <button
             type="button"

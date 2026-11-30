@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ChevronRight, Lock, Moon, Palette, RefreshCw, Share2, Sun } from 'lucide-react';
-import { trackFeatureEvent } from '../app/analytics.js';
+import { AlertCircle, ChevronRight, Lock, Moon, Palette, RefreshCw, Sun } from 'lucide-react';
 import './cn-home.css';
-import { CnFundLimitDetail } from './CnFundLimitDetail.jsx';
 import { PremiumChart } from './cn-home/PremiumChart.jsx';
 import { HOME_RANGES, buildDailySeries, rangeLabel } from './cn-home/dailyPremium.mjs';
 import { loadHomePremium } from './cn-home/homePremiumClient.js';
@@ -73,7 +71,7 @@ function Section({ title, side, loading, error, onRetry, children, className = '
 }
 
 // 首页顶部总览：压成两行小条（涨跌比 + 中位溢价 / 场外额度），把屏幕留给溢价走势。
-function OverviewBar({ data, limits, onOpenDetail, loading, error, onRetry }) {
+function OverviewBar({ data, limits, loading, error, onRetry }) {
   const b = data?.breadth || {};
   const totals = limits?.currencyTotals || [];
   const cny = totals.find((x) => String(x.currency).toUpperCase() === 'CNY');
@@ -92,9 +90,9 @@ function OverviewBar({ data, limits, onOpenDetail, loading, error, onRetry }) {
   const market = marketMeta(data);
   const anomaly = (data?.anomalies || [])[0];
   const quota = (row, currency) => (
-    <button type="button" className="cn-home-ovbar-cell is-link" onClick={() => onOpenDetail?.(currency)} aria-label={`${currency === 'USD' ? '美元' : '人民币'}额度详情`} title={row ? `${row.fundCount ?? '—'} 只跟踪 / ${row.limitedCount ?? '—'} 只限额` : '暂无额度数据'}>
-      <span className="cn-home-ovbar-label">{currency === 'USD' ? '美元' : '人民币'}</span><b>{compact(row?.amount, currency)}</b>{row ? <small>{row.limitedCount ?? '—'}/{row.fundCount ?? '—'}限</small> : null}<ChevronRight aria-hidden="true" />
-    </button>
+    <div className="cn-home-ovbar-cell" title={row ? `${row.fundCount ?? '—'} 只跟踪 / ${row.limitedCount ?? '—'} 只限额` : '暂无额度数据'}>
+      <span className="cn-home-ovbar-label">{currency === 'USD' ? '美元' : '人民币'}</span><b>{compact(row?.amount, currency)}</b>{row ? <small>{row.limitedCount ?? '—'}/{row.fundCount ?? '—'}限</small> : null}
+    </div>
   );
   if (!data && !limits) {
     return <section className="cn-home-card cn-home-ovbar" data-scroll-card="true">{error ? <button type="button" className="cn-home-ovbar-retry" onClick={onRetry}><AlertCircle />总览加载失败，点击重试</button> : <div className="cn-home-ovbar-row is-muted"><RefreshCw className="cn-home-spin" />{loading ? '正在读取总览…' : '暂无总览'}</div>}</section>;
@@ -146,7 +144,7 @@ function trendBadge(summaries) {
 }
 // Phase 4: limits section keeps its data logic; rendering follows the reference
 // (7-day trend card with status badge + events board styling).
-function Limits({ data, onFund, onOpenDetail }) {
+function Limits({ data, onFund }) {
   const totals = Array.isArray(data?.currencyTotals) ? data.currencyTotals : [];
   const trend = (Array.isArray(data?.trend) ? data.trend : []).slice(-7);
   const summaries = ['CNY', 'USD'].map((currency) => {
@@ -168,7 +166,7 @@ function Limits({ data, onFund, onOpenDetail }) {
     return `${compact(event.previousAmount, event.currency)} → ${compact(event.currentAmount, event.currency)}`;
   };
   return <>
-    <div className="cn-home-limit-total">{totals.length ? totals.map((row) => { const currency = String(row.currency).toUpperCase(); return <button type="button" key={currency} onClick={() => onOpenDetail?.(currency)}><small>{currency === 'USD' ? '美元份额' : '人民币份额'}</small><strong>{compact(row.amount, currency)}</strong><i>查看完整额度详情 ›</i></button>; }) : <div><small>人民币份额</small><strong>—</strong><em>等待本地采集</em></div>}</div>
+    <div className="cn-home-limit-total">{totals.length ? totals.map((row) => { const currency = String(row.currency).toUpperCase(); return <div className="cn-home-limit-cell" key={currency}><small>{currency === 'USD' ? '美元份额' : '人民币份额'}</small><strong>{compact(row.amount, currency)}</strong></div>; }) : <div><small>人民币份额</small><strong>—</strong><em>等待本地采集</em></div>}</div>
     {summaries.length ? <div className="cn-home-quota-trend">
       <div className="cn-home-trend-head"><span>场外额度 7 日趋势</span><span className={`cn-home-badge ${badge.tone}`}>{badge.text}</span></div>
       {summaries.map((row) => <div className="cn-home-trend-row" key={row.currency}><span>{row.label}</span><b className={row.delta > 0 ? 'is-relax' : row.delta < 0 ? 'is-tighten' : ''}>{row.delta == null ? '趋势样本不足' : row.delta === 0 ? '持平' : `${row.delta > 0 ? '增加' : '减少'} ${compact(Math.abs(row.delta), row.currency)} ${row.delta > 0 ? '↑' : '↓'}`}</b></div>)}
@@ -179,14 +177,7 @@ function Limits({ data, onFund, onOpenDetail }) {
   </>;
 }
 
-function readLimitCurrency() { if (typeof window === 'undefined') return ''; const params = new URLSearchParams(window.location.search); if (params.get('view') !== 'fund-limits') return ''; const value = String(params.get('currency') || 'CNY').toUpperCase(); return value === 'USD' ? 'USD' : 'CNY'; }
 export function CnHomeExperience({ topSlot = null } = {}) {
-  // 分享图：拉最新溢价日报画成带二维码的竖图；模块按需加载。
-  const openSharePoster = () => {
-    const onEvent = (action) => { try { trackFeatureEvent('share_poster', action, { trigger: 'home' }); } catch { /* ignore */ } };
-    import('../app/sharePoster.js').then((m) => m.shareLatestReportPoster({ source: 'home', onEvent })).catch(() => onEvent('error'));
-  };
-  const [limitCurrency, setLimitCurrency] = useState(readLimitCurrency);
   const [state, setState] = useState(() => Object.fromEntries(['overview','series','limits'].map((key) => [key, { data: readCache(key), loading: true, error: null }])));
   const [mode, setMode] = useState('premium'); const [group, setGroup] = useState('all');
   // 长周期（3月/半年/1年）：所有人可见按钮，SVIP（api:etf-history）才可切换；其他人点了弹登录/升级。
@@ -229,7 +220,6 @@ export function CnHomeExperience({ topSlot = null } = {}) {
   const [groupAutoApplied, setGroupAutoApplied] = useState(false);
   const refresh = useCallback((force = false) => { ['overview','series','limits'].forEach((section) => { setState((s) => ({ ...s, [section]: { ...s[section], loading: true, error: null } })); loadSection(section, force).then((data) => { writeCache(section, data); setState((s) => ({ ...s, [section]: { data, loading: false, error: null } })); }).catch((error) => setState((s) => ({ ...s, [section]: { ...s[section], loading: false, error } }))); }); }, []);
   useEffect(() => { refresh(false); }, [refresh]);
-  useEffect(() => { const sync = () => setLimitCurrency(readLimitCurrency()); window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync); }, []);
   const groups = state.series.data?.groups || state.overview.data?.groups || [{ key: 'all', label: '全部' }];
   // Phase 3 (D4): on narrow screens default to the Nasdaq-100 group once server groups arrive.
   useEffect(() => {
@@ -250,10 +240,6 @@ export function CnHomeExperience({ topSlot = null } = {}) {
     ? (daily.state === 'loading' ? `${rangeLabel(range)} · 加载中` : daily.state === 'ready' ? `${rangeLabel(range)} · 截至 ${daily.data?.end || '—'}` : `${rangeLabel(range)} · 加载失败`)
     : `${state.series.data?.windowLabel || '今日 · 5 分钟'} · ${timeText(state.series.data?.generatedAt)}`;
   function openFund(code) { if (!code) return; window.dispatchEvent(new CustomEvent('workspace:navigate', { detail: { tab: 'markets', search: `symbol=${encodeURIComponent(code)}` } })); }
-  function openLimitDetail(currency) { const value = String(currency || 'CNY').toUpperCase() === 'USD' ? 'USD' : 'CNY'; const url = new URL(window.location.href); url.searchParams.set('view', 'fund-limits'); url.searchParams.set('currency', value); window.history.pushState({ ...(window.history.state || {}), cnLimitDetail: true }, '', url); setLimitCurrency(value); window.scrollTo({ top: 0, behavior: 'auto' }); }
-  function switchLimitCurrency(currency) { const value = currency === 'USD' ? 'USD' : 'CNY'; const url = new URL(window.location.href); url.searchParams.set('view', 'fund-limits'); url.searchParams.set('currency', value); window.history.replaceState({ ...(window.history.state || {}), cnLimitDetail: true }, '', url); setLimitCurrency(value); }
-  function closeLimitDetail() { if (window.history.state?.cnLimitDetail) { window.history.back(); return; } const url = new URL(window.location.href); url.searchParams.delete('view'); url.searchParams.delete('currency'); window.history.replaceState(window.history.state, '', url); setLimitCurrency(''); }
   // 新手入门未关闭时，首页只显示任务卡；点叉号（或跳过）后才出现原有首页内容。
-  if (limitCurrency) return <CnFundLimitDetail data={state.limits.data} currency={limitCurrency} loading={state.limits.loading} error={state.limits.error} onRetry={() => refresh(true)} onBack={closeLimitDetail} onSwitchCurrency={switchLimitCurrency} theme={theme} colorMode={colorMode} />;
-  return <main className="cn-home" data-theme={theme} data-color={colorMode}><div className="cn-home-head"><div><h1>市场首页</h1><p>全球指数基金实时概览</p></div><div className="cn-home-head-actions"><button type="button" onClick={toggleColorMode} title={colorMode === 'cn' ? '切换为 US 绿涨红跌' : '切换为 CN 红涨绿跌'} aria-label="切换涨跌配色"><Palette /><span className="btn-label">{colorMode === 'cn' ? 'CN 红涨绿跌' : 'US 绿涨红跌'}</span></button><button type="button" onClick={toggleTheme} title={theme === 'light' ? '切换深色模式' : '切换浅色模式'} aria-label="切换深浅色主题">{theme === 'light' ? <Moon /> : <Sun />}<span className="btn-label">{theme === 'light' ? '深色' : '浅色'}</span></button><button type="button" onClick={openSharePoster} title="生成今日溢价分享图" aria-label="生成分享图"><Share2 /><span className="btn-label">分享</span></button><button type="button" className="refresh" onClick={() => refresh(true)} disabled={Object.values(state).some((x) => x.loading)}><RefreshCw />刷新</button></div></div>{topSlot}<OverviewBar data={state.overview.data} limits={state.limits.data} onOpenDetail={openLimitDetail} loading={state.overview.loading} error={state.overview.error} onRetry={() => refresh(true)} /><Section className="cn-home-market" title={<>场内走势<button type="button" className="cn-home-share-mini" onClick={openSharePoster} aria-label="生成分享图"><Share2 />分享</button></>} loading={state.series.loading} error={state.series.error} onRetry={() => refresh(true)} side={<span className="cn-home-series-meta">{seriesMeta}</span>}><div className="cn-home-market-controls"><div className="cn-home-chips">{groups.map((item) => <button type="button" key={item.key} aria-pressed={group === item.key} className={group === item.key ? 'active' : ''} onClick={() => setGroup(item.key)}>{item.label}</button>)}</div><div className="cn-home-market-toolbar"><div className="cn-home-segment cn-home-range" role="group" aria-label="走势区间">{HOME_RANGES.map((r) => { const locked = r.key !== 'today' && !canLong; return <button type="button" key={r.key} aria-pressed={range === r.key} className={`${range === r.key ? 'active' : ''}${locked ? ' is-locked' : ''}`} title={locked ? 'SVIP 专享，点击升级' : `看${r.label}`} onClick={() => chooseRange(r.key)}>{locked ? <Lock aria-hidden="true" /> : null}{r.label}</button>; })}</div><div className="cn-home-segment" role="group" aria-label="走势指标"><button type="button" aria-pressed={mode === 'premium'} className={mode === 'premium' ? 'active' : ''} onClick={() => setMode('premium')}>溢价</button><button type="button" aria-pressed={mode === 'price'} className={mode === 'price' ? 'active' : ''} onClick={() => setMode('price')}>价格</button></div></div></div>{isDaily && daily.state === 'loading' && !daily.data ? <div className="cn-home-empty">加载中…</div> : isDaily && daily.state === 'error' && !daily.data ? <button type="button" className="cn-home-retry" onClick={() => { setDaily({ state: 'idle', data: null }); setRange('today'); }}>加载失败，返回今日</button> : <PremiumChart series={lines} mode={mode} daily={isDaily} />}</Section></main>;
+  return <main className="cn-home" data-theme={theme} data-color={colorMode}><div className="cn-home-head"><div><h1>市场首页</h1><p>全球指数基金实时概览</p></div><div className="cn-home-head-actions"><button type="button" onClick={toggleColorMode} title={colorMode === 'cn' ? '切换为 US 绿涨红跌' : '切换为 CN 红涨绿跌'} aria-label="切换涨跌配色"><Palette /><span className="btn-label">{colorMode === 'cn' ? 'CN 红涨绿跌' : 'US 绿涨红跌'}</span></button><button type="button" onClick={toggleTheme} title={theme === 'light' ? '切换深色模式' : '切换浅色模式'} aria-label="切换深浅色主题">{theme === 'light' ? <Moon /> : <Sun />}<span className="btn-label">{theme === 'light' ? '深色' : '浅色'}</span></button><button type="button" className="refresh" onClick={() => refresh(true)} disabled={Object.values(state).some((x) => x.loading)}><RefreshCw />刷新</button></div></div>{topSlot}<OverviewBar data={state.overview.data} limits={state.limits.data} loading={state.overview.loading} error={state.overview.error} onRetry={() => refresh(true)} /><Section className="cn-home-market" title={<>场内走势</>} loading={state.series.loading} error={state.series.error} onRetry={() => refresh(true)} side={<span className="cn-home-series-meta">{seriesMeta}</span>}><div className="cn-home-market-controls"><div className="cn-home-chips">{groups.map((item) => <button type="button" key={item.key} aria-pressed={group === item.key} className={group === item.key ? 'active' : ''} onClick={() => setGroup(item.key)}>{item.label}</button>)}</div><div className="cn-home-market-toolbar"><div className="cn-home-segment cn-home-range" role="group" aria-label="走势区间">{HOME_RANGES.map((r) => { const locked = r.key !== 'today' && !canLong; return <button type="button" key={r.key} aria-pressed={range === r.key} className={`${range === r.key ? 'active' : ''}${locked ? ' is-locked' : ''}`} title={locked ? 'SVIP 专享，点击升级' : `看${r.label}`} onClick={() => chooseRange(r.key)}>{locked ? <Lock aria-hidden="true" /> : null}{r.label}</button>; })}</div><div className="cn-home-segment" role="group" aria-label="走势指标"><button type="button" aria-pressed={mode === 'premium'} className={mode === 'premium' ? 'active' : ''} onClick={() => setMode('premium')}>溢价</button><button type="button" aria-pressed={mode === 'price'} className={mode === 'price' ? 'active' : ''} onClick={() => setMode('price')}>价格</button></div></div></div>{isDaily && daily.state === 'loading' && !daily.data ? <div className="cn-home-empty">加载中…</div> : isDaily && daily.state === 'error' && !daily.data ? <button type="button" className="cn-home-retry" onClick={() => { setDaily({ state: 'idle', data: null }); setRange('today'); }}>加载失败，返回今日</button> : <PremiumChart series={lines} mode={mode} daily={isDaily} />}</Section></main>;
 }

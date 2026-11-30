@@ -108,13 +108,3 @@ export function transactionToDraft(tx) {
   };
 }
 
-export function createOcrState(overrides = {}) {
-  return {
-    status: 'idle',
-    progress: 0,
-    message: '上传持仓截图可一键生成 BUY 交易草稿（需人工补录交易日期）。',
-    error: '',
-    recordCount: 0,
-    ...overrides
-  };
-}

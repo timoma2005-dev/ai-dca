@@ -1,6 +1,6 @@
 // 持仓总览右侧操作区：主按钮「新增单笔」外，其余收进「导入」「更多」两个下拉菜单。
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, Download, MoreHorizontal, Plus, ReceiptText, ScanLine, Trash2, Wrench } from 'lucide-react';
+import { ChevronDown, Copy, Download, MoreHorizontal, Plus, ReceiptText, Trash2, Wrench } from 'lucide-react';
 import { cx } from '../../components/experience-ui.jsx';
 
 const ITEM_CLASS = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50';
@@ -59,15 +59,6 @@ export function HoldingsQuickActions({ quickActions }) {
 				<button type="button" role="menuitem" onClick={quickActions.onPasteExcel} title="从 Excel 粘贴交易流水" className={ITEM_CLASS}>
 					<ReceiptText className="h-3.5 w-3.5 text-indigo-500" strokeWidth={1.75} aria-hidden="true" />
 					<span>Excel 粘贴</span>
-				</button>
-			)
-		} : null,
-		quickActions.onOcr ? {
-			key: 'ocr',
-			node: (
-				<button type="button" role="menuitem" onClick={quickActions.onOcr} title="从截图识别交易流水" className={ITEM_CLASS}>
-					<ScanLine className="h-3.5 w-3.5 text-indigo-500" strokeWidth={1.75} aria-hidden="true" />
-					<span>截图 OCR</span>
 				</button>
 			)
 		} : null

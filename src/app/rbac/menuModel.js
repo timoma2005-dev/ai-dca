@@ -156,8 +156,11 @@ export function sortAccessibleFirst(items = []) {
   return [...list.filter((item) => !item?.locked), ...list.filter((item) => item?.locked)];
 }
 
+// 低频工具从侧边栏收进账号菜单（路由与权限不变）。
+export const ACCOUNT_MENU_TABS = new Set(['dataRepair']);
+
 export function splitSidebarMenus(menus = []) {
-  const items = flattenMenus(menus).filter((item) => !item.parentKey || !findMenu(menus, item.parentKey));
+  const items = flattenMenus(menus).filter((item) => (!item.parentKey || !findMenu(menus, item.parentKey)) && !ACCOUNT_MENU_TABS.has(item.key));
   return {
     primary: sortAccessibleFirst(items.filter((item) => item.group !== 'admin')),
     admin: sortAccessibleFirst(items.filter((item) => item.group === 'admin')),

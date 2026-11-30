@@ -42,8 +42,7 @@ import {
   buildNavMetaFromResult,
   mergeSnapshotsFromNavResult,
   persistLedgerState,
-  readLedgerState,
-  recognizeLedgerFile
+  readLedgerState
 } from '../app/holdingsLedger.js';
 import { showActionToast } from '../app/toast.js';
 import { cacheRealtimeSnapshotItems, getNavSnapshots, mergePricePushItems } from '../app/navService.js';
@@ -53,7 +52,6 @@ import { useCashYieldLookup } from './holdings/useCashYieldLookup.js';
 import {
   KIND_FILTER_KEYS,
   KIND_FILTER_LABELS,
-  createOcrState,
   emptyDraft,
   formatNav,
   formatShares,
@@ -80,7 +78,6 @@ import { clearAllLocalDataAsync, getDataStats, getClearDataConfirmMessage } from
 import { clearMarketActionDraft, readMarketActionDraft } from '../app/marketActionDraft.js';
 import { buildAggregatesTableData } from './holdings/buildAggregatesTableData.js';
 import { getAutoNavRefreshCodes, getManualNavRefreshCodes } from './holdings/holdingsNavRefreshPolicy.js';
-import { useTodaySignals } from './holdings/useTodaySignals.js';
 import { buildHoldingsAnalyticsSummary } from './holdings/holdingsAnalytics.js';
 import { requestRecordingAccess } from '../app/recordingAccess.js';
 import { computeOtcAutoFillContext, prepareTransactionDraftForSubmit, updateTransactionDraftField } from './holdings/transactionDraftState.js';
@@ -118,7 +115,6 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
   const [draft, setDraft] = useState(() => emptyDraft());
   const [draftMode, setDraftMode] = useState('create');
   const [navStatus, setNavStatus] = useState('idle');
-  const [ocrState, setOcrState] = useState(() => createOcrState());
   const [pasteModalOpen, setPasteModalOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const pendingCodeHandledRef = useRef('');
@@ -141,7 +137,6 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
       trackFeatureEvent('holdings', 'quick_new_open', { source: 'mobile_event' });
     }
     function onMobilePaste() { openPasteModal('mobile_event'); }
-    function onMobileOcr() { openOcrModal('mobile_event'); }
     function onSelectFund(event) {
       const code = event && event.detail && event.detail.code;
       if (!code) return;
@@ -152,15 +147,12 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
     }
     window.addEventListener('holdings:new', onMobileNew);
     window.addEventListener('holdings:import-paste', onMobilePaste);
-    window.addEventListener('holdings:import-ocr', onMobileOcr);
     window.addEventListener('holdings:select-fund', onSelectFund);
     return () => {
       window.removeEventListener('holdings:new', onMobileNew);
       window.removeEventListener('holdings:import-paste', onMobilePaste);
-      window.removeEventListener('holdings:import-ocr', onMobileOcr);
       window.removeEventListener('holdings:select-fund', onSelectFund);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // 从 URL 读取 code 参数并打开持仓详情
   useEffect(() => {
@@ -205,20 +197,7 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
   // 选中基金时更新 URL
   useEffect(() => { if (incomeRoute === ROUTES.OVERVIEW) selectedAggregationKeyRef.incomeFocus = null; updateCodeInUrl(selectedCode); }, [selectedCode, incomeRoute]);
   const [pasteResult, setPasteResult] = useState(null);
-  const [ocrModalOpen, setOcrModalOpen] = useState(false);
-  const [ocrPreview, setOcrPreview] = useState(null);
-  const [ocrWarningsExpanded, setOcrWarningsExpanded] = useState(false);
-  const [ocrPreviewIndex, setOcrPreviewIndex] = useState(0);
   const [pastePreviewIndex, setPastePreviewIndex] = useState(0);
-  useEffect(() => {
-    const total = ocrPreview && Array.isArray(ocrPreview.rows) ? ocrPreview.rows.length : 0;
-    setOcrPreviewIndex((prev) => {
-      if (total <= 0) return 0;
-      if (prev >= total) return total - 1;
-      if (prev < 0) return 0;
-      return prev;
-    });
-  }, [ocrPreview]);
   useEffect(() => {
     const total = pasteResult && Array.isArray(pasteResult.rows) ? pasteResult.rows.length : 0;
     setPastePreviewIndex((prev) => {
@@ -231,7 +210,6 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
   const [switchPickerOpen, setSwitchPickerOpen] = useState(false);
   const [switchPickerSearch, setSwitchPickerSearch] = useState('');
   const [switchPickerSelectedIds, setSwitchPickerSelectedIds] = useState(() => new Set());
-  const fileInputRef = useRef(null);
   const autoNavTriggeredRef = useRef(false);
   const navAttemptedCodesRef = useRef(new Set());
   const [tradeLedgerEntries, setTradeLedgerEntries] = useState(() => readTradeLedger());
@@ -283,7 +261,6 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
     () => buildAggregatesTableData({ aggregates, costBasisBySymbol }),
     [aggregates, costBasisBySymbol],
   );
-  const todaySignals = useTodaySignals({ links, aggregatesTableData, setSelectedCode, setSidePanelTab, setSidePanelOpen });
   const numericSortFn = (rowA, rowB, columnId) => {
     const a = rowA.getValue(columnId);
     const b = rowB.getValue(columnId);
@@ -780,105 +757,6 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
       ...summarizeHoldings()
     });
   }
-  // ---- OCR import ----
-  async function handleTriggerOcr() {
-    if (!(await requestRecordingAccess({ source: 'holdings-ocr' }))) return;
-    if (!fileInputRef.current) return;
-    fileInputRef.current.value = '';
-    fileInputRef.current.click();
-    trackFeatureEvent('holdings', 'ocr_file_picker_open');
-  }
-  async function handleOcrFile(event) {
-    const file = event?.target?.files?.[0];
-    if (!file) return;
-    const startedAt = Date.now();
-    trackFeatureEvent('holdings', 'ocr_file_selected', {
-      fileType: String(file.type || '').slice(0, 80),
-      fileSizeBucket: file.size > 2_000_000 ? 'gt_2m' : file.size > 500_000 ? '500k_2m' : 'lte_500k'
-    });
-    // 「截图 OCR」现改为弹窗内预览流程：识别后仅填充预览表格，用户确认后才会写入 ledger。
-    if (!ocrModalOpen) setOcrModalOpen(true);
-    setOcrPreview(null);
-    setOcrState(createOcrState({ status: 'loading', progress: 10, message: '正在识别持仓截图...' }));
-    try {
-      const result = await recognizeLedgerFile(file, (progress) => {
-        setOcrState((prev) => ({
-          ...prev,
-          status: 'loading',
-          progress: Number(progress?.progress) || prev.progress,
-          message: progress?.message || prev.message
-        }));
-      });
-      const drafts = Array.isArray(result.draftTransactions) ? result.draftTransactions : [];
-      // 以「预览行」的形式装入 modal（与 parseExcelPaste 一致），让 UI 可重用预览表格。
-      const previewRows = drafts.map((draft, index) => ({
-        index,
-        draft,
-        errors: getTransactionErrors(draft)
-      }));
-      if (!drafts.length) {
-        setOcrState(createOcrState({
-          status: 'error',
-          error: '未能识别出有效的持仓记录，请重试或手动录入。'
-        }));
-        setOcrPreview({
-          rows: [],
-          fileName: file?.name || '',
-          recordCount: 0,
-          warnings: result.warnings || [],
-          provider: result.provider || '',
-          model: result.model || ''
-        });
-        showActionToast('OCR 导入', 'error', { description: '未能识别出有效的持仓记录。' });
-        trackActionResult('holdings', 'ocr_recognize', 'empty', {
-          durationMs: Date.now() - startedAt,
-          warningCount: Array.isArray(result.warnings) ? result.warnings.length : 0,
-          provider: result.provider || '',
-          model: result.model || ''
-        });
-        return;
-      }
-      setOcrPreview({
-        rows: previewRows,
-        fileName: file?.name || '',
-        recordCount: drafts.length,
-        warnings: result.warnings || [],
-        provider: result.provider || '',
-        model: result.model || ''
-      });
-      const validCount = previewRows.filter((row) => Object.keys(row.errors).length === 0).length;
-      setOcrState(createOcrState({
-        status: 'success',
-        progress: 100,
-        message: `识别出 ${drafts.length} 行，其中有效 ${validCount} 行，请在弹窗内确认后导入。`,
-        recordCount: drafts.length
-      }));
-      showActionToast('OCR 识别', 'success', {
-        description: `识别出 ${drafts.length} 行，有效 ${validCount} 行，请在弹窗内确认后导入。`
-      });
-      trackActionResult('holdings', 'ocr_recognize', 'success', {
-        durationMs: Date.now() - startedAt,
-        rowCount: drafts.length,
-        validCount,
-        warningCount: Array.isArray(result.warnings) ? result.warnings.length : 0,
-        provider: result.provider || '',
-        model: result.model || ''
-      });
-    } catch (error) {
-      setOcrState(createOcrState({
-        status: 'error',
-        error: error?.message || '识别失败，请稍后重试。'
-      }));
-      showActionToast('OCR 导入', 'error', { description: error?.message || '识别失败。' });
-      trackActionResult('holdings', 'ocr_recognize', 'error', {
-        durationMs: Date.now() - startedAt,
-        errorMessage: error?.message || ''
-      });
-    } finally {
-      // 允许同一个文件被重复选择，在弹窗内重新上传。
-      if (event?.target) event.target.value = '';
-    }
-  }
   // ---- Excel paste import ----
   async function openPasteModal(source = 'toolbar') {
     if (!(await requestRecordingAccess({ source: 'holdings-paste' }))) return;
@@ -890,85 +768,7 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
   function closePasteModal() {
     setPasteModalOpen(false);
   }
-  // ---- OCR import modal controls ----
-  async function openOcrModal(source = 'toolbar') {
-    if (!(await requestRecordingAccess({ source: 'holdings-ocr' }))) return;
-    setOcrModalOpen(true);
-    setOcrPreview(null);
-    setOcrState(createOcrState());
-    setOcrWarningsExpanded(false);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    trackFeatureEvent('holdings', 'ocr_modal_open', { source });
-  }
-  function closeOcrModal() {
-    setOcrModalOpen(false);
-    setOcrPreview(null);
-    setOcrState(createOcrState());
-    setOcrWarningsExpanded(false);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  }
-  function handleImportOcr() {
-    if (!ocrPreview || !ocrPreview.rows.length) return;
-    const validRows = ocrPreview.rows.filter((row) => Object.keys(row.errors).length === 0);
-    if (!validRows.length) {
-      showActionToast('导入失败', 'error', { description: '没有有效行可导入，请重传或手动录入。' });
-      trackActionResult('holdings', 'ocr_import', 'validation_error', {
-        rowCount: ocrPreview.rows.length,
-        validCount: 0
-      });
-      return;
-    }
-    // 重新生成 id，避免与现有流水 id 冲突（与 Excel 粘贴导入一致的打包逻辑）。
-    const validDrafts = validRows.map((row) => normalizeTransaction({ ...row.draft, id: undefined, switchPairId: '' }, { idPrefix: 'ocr' }));
-    setLedger((prev) => ({
-      ...prev,
-      transactions: [...(prev.transactions || []), ...validDrafts]
-    }));
-    const skipped = ocrPreview.rows.length - validDrafts.length;
-    showActionToast('OCR 导入', 'success', {
-      description: skipped > 0
-        ? `已导入 ${validDrafts.length} 条 BUY 草稿，跳过 ${skipped} 行无效。请补录交易日期。`
-        : `已导入 ${validDrafts.length} 条 BUY 草稿，请补录交易日期。`
-    });
-    setOcrModalOpen(false);
-    setOcrPreview(null);
-    setOcrState(createOcrState());
-    setOcrWarningsExpanded(false);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    trackActionResult('holdings', 'ocr_import', 'success', {
-      rowCount: ocrPreview.rows.length,
-      importedCount: validDrafts.length,
-      skippedCount: skipped
-    });
-    triggerConversionPrompt('holdings_import_success', {
-      source: 'ocr',
-      importedCount: validDrafts.length,
-      skippedCount: skipped
-    });
-  }
-  // 在 OCR 预览表格里逐行修改某个字段。修改后同步重算 errors，让「状态/问题」列即时刷新。
-  function handleOcrRowFieldChange(rowIndex, field, value) {
-    setOcrPreview((prev) => {
-      if (!prev || !Array.isArray(prev.rows)) return prev;
-      const nextRows = prev.rows.map((row) => {
-        if (row.index !== rowIndex) return row;
-        let nextValue = value;
-        if (field === 'code') {
-          nextValue = sanitizeCodeInput(value);
-        } else if (field === 'price' || field === 'shares' || field === 'amount' || field === 'costPrice') {
-          nextValue = sanitizeDecimalInput(value, {
-            allowNegative: field === 'price'
-          });
-        } else if (field === 'type') {
-          nextValue = String(value || '').toUpperCase() === 'SELL' ? 'SELL' : 'BUY';
-        }
-        const nextDraft = { ...row.draft, [field]: nextValue };
-        return { ...row, draft: nextDraft, errors: getTransactionErrors(nextDraft) };
-      });
-      return { ...prev, rows: nextRows };
-    });
-  }
-  // 粘贴预览也采用卡片表单后，需要可编辑模式，逻辑与 OCR 完全对齐。
+  // 粘贴预览采用卡片表单，可逐行编辑。
   function handlePasteRowFieldChange(rowIndex, field, value) {
     setPasteResult((prev) => {
       if (!prev || !Array.isArray(prev.rows)) return prev;
@@ -1194,19 +994,15 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
           setSidePanelOpen(true);
         },
         onPasteExcel: openPasteModal,
-        onOcr: openOcrModal,
         onDataRepair: () => window.dispatchEvent(new CustomEvent('workspace:navigate', { detail: { tab: 'dataRepair' } })),
         onCopyTable: handleCopyVisibleTable,
         copyTitle: '复制基金汇总为 TSV',
         onClearAllData: handleClearAllData,
       }}
-      fileInputRef={fileInputRef}
-      onOcrFile={handleOcrFile}
       aggregatesTable={aggregatesTable}
       aggregatesTableData={aggregatesTableData}
       aggregates={aggregates}
       ledgerRows={ledgerRows}
-      todaySignals={todaySignals}
       onCreateFirstTransaction={() => {
         resetDraft(emptyDraft({ type: 'BUY' }));
         setSidePanelTab('create');
@@ -1233,19 +1029,6 @@ export function HoldingsExperience({ links = {}, inPagesDir = false, embedded = 
         onParse: handleParsePaste,
         onRowFieldChange: handlePasteRowFieldChange,
         onImport: handleImportPasted,
-      }}
-      ocrModal={{
-        open: ocrModalOpen,
-        ocrState,
-        ocrPreview,
-        ocrPreviewIndex,
-        setOcrPreviewIndex,
-        ocrWarningsExpanded,
-        setOcrWarningsExpanded,
-        onClose: closeOcrModal,
-        onTriggerOcr: handleTriggerOcr,
-        onRowFieldChange: handleOcrRowFieldChange,
-        onImport: handleImportOcr,
       }}
       switchPicker={{
         open: switchPickerOpen,

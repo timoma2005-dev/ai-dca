@@ -5,6 +5,8 @@ export const PROJECT_TITLE = '美股策略助手';
 // 菜单可见性 / 锁定 / 顺序以服务端 RBAC 菜单为准（src/app/rbac/*）；这里只保留 key → 链接 / 标题的本地映射。
 export const DEFAULT_WORKSPACE_TAB = 'home';
 export const PRIMARY_TAB_ORDER = ['home', 'markets', 'shares', 'holdings', 'fundSwitch', 'notify', 'articles', 'dataRepair'];
+// 2026-12-01：数据修复挪进账号菜单，不在主导航里显示。
+const NAV_HIDDEN_TABS = new Set(['dataRepair']);
 export const ADMIN_TAB_ORDER = ['adminRadar', 'adminAuction', 'adminRotator', 'adminHongli', 'adminRbac'];
 
 export const PRIMARY_TAB_META = {
@@ -60,7 +62,7 @@ export function createPageLinks({ inPagesDir = false } = {}) {
 }
 
 export function getPrimaryTabs(links) {
-  return PRIMARY_TAB_ORDER.map((key) => ({ key, label: PRIMARY_TAB_META[key].label, href: links[PRIMARY_TAB_META[key].hrefKey] }));
+  return PRIMARY_TAB_ORDER.filter((key) => !NAV_HIDDEN_TABS.has(key)).map((key) => ({ key, label: PRIMARY_TAB_META[key].label, href: links[PRIMARY_TAB_META[key].hrefKey] }));
 }
 
 export function getAdminTabs(links) {

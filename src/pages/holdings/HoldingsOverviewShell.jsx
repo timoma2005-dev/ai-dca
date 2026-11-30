@@ -1,4 +1,4 @@
-import { AlertTriangle, ScanLine, ReceiptText, Plus, Trash2, Wrench } from 'lucide-react';
+import { AlertTriangle, ReceiptText, Plus, Trash2, Wrench } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { IncomeSection } from '../../app/income/IncomeSection.jsx';
 import { ROUTES } from '../../app/incomeRoute.js';
@@ -10,7 +10,6 @@ import { HoldingsSidePanel } from './HoldingsSidePanel.jsx';
 
 const HoldingSummaryPanel = lazy(() => import('./HoldingSummaryPanel.jsx').then((module) => ({ default: module.HoldingSummaryPanel })));
 const PasteImportModal = lazy(() => import('./TransactionImportModals.jsx').then((module) => ({ default: module.PasteImportModal })));
-const OcrImportModal = lazy(() => import('./TransactionImportModals.jsx').then((module) => ({ default: module.OcrImportModal })));
 const SwitchCounterpartPickerModal = lazy(() => import('./SwitchCounterpartPickerModal.jsx').then((module) => ({ default: module.SwitchCounterpartPickerModal })));
 const TransactionDraftPanel = lazy(() => import('./TransactionDraftPanel.jsx').then((module) => ({ default: module.TransactionDraftPanel })));
 
@@ -26,19 +25,15 @@ export function HoldingsOverviewShell({
   onAccountSettingsChange,
   navRefresh,
   quickActions,
-  fileInputRef,
-  onOcrFile,
   aggregatesTable,
   aggregatesTableData,
   aggregates,
   ledgerRows,
-  todaySignals,
   onCreateFirstTransaction,
   onInstallDemoData,
   onAggregateRowClick,
   onOpenAlertDialog,
   pasteModal,
-  ocrModal,
   switchPicker,
   sidePanel,
 }) {
@@ -63,13 +58,6 @@ export function HoldingsOverviewShell({
       label: 'Excel 粘贴',
       icon: ReceiptText,
       onClick: quickActions.onPasteExcel,
-    });
-  }
-  if (quickActions?.onOcr) {
-    fabActions.push({
-      label: '截图 OCR',
-      icon: ScanLine,
-      onClick: quickActions.onOcr,
     });
   }
   if (quickActions?.onClearAllData) {
@@ -115,7 +103,6 @@ export function HoldingsOverviewShell({
         <div className="hidden md:block">
           <div className="grid grid-cols-1 gap-4">
             <section className="min-w-0">
-              <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={onOcrFile} />
               <div className="min-h-[480px]">
               <AggregateHoldingsTableSection
                 table={aggregatesTable}
@@ -146,23 +133,6 @@ export function HoldingsOverviewShell({
               onParse={pasteModal.onParse}
               onRowFieldChange={pasteModal.onRowFieldChange}
               onImport={pasteModal.onImport}
-            />
-          </Suspense>
-        ) : null}
-        {ocrModal.open ? (
-          <Suspense fallback={null}>
-            <OcrImportModal
-              open={ocrModal.open}
-              ocrState={ocrModal.ocrState}
-              ocrPreview={ocrModal.ocrPreview}
-              ocrPreviewIndex={ocrModal.ocrPreviewIndex}
-              setOcrPreviewIndex={ocrModal.setOcrPreviewIndex}
-              ocrWarningsExpanded={ocrModal.ocrWarningsExpanded}
-              setOcrWarningsExpanded={ocrModal.setOcrWarningsExpanded}
-              onClose={ocrModal.onClose}
-              onTriggerOcr={ocrModal.onTriggerOcr}
-              onRowFieldChange={ocrModal.onRowFieldChange}
-              onImport={ocrModal.onImport}
             />
           </Suspense>
         ) : null}

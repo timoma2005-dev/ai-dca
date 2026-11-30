@@ -5,7 +5,6 @@
  * 用作外部 NAV/行情输入，不再写入 aiDcaFundHoldingsLedger，也不参与账号同步。
  */
 
-import { recognizeHoldingsFile } from './holdings.js';
 import { getNavSnapshots } from './navService.js';
 import {
   buildTransactionId,
@@ -212,29 +211,3 @@ export async function requestLedgerNav(codes = []) {
   return getNavSnapshots(codes);
 }
 
-export async function recognizeLedgerFile(file, onProgress) {
-  const result = await recognizeHoldingsFile(file, onProgress);
-  const drafts = (Array.isArray(result.rows) ? result.rows : []).map((row, index) => normalizeTransaction({
-    id: buildTransactionId(`ocr-${index + 1}`),
-    code: row?.code || '',
-    name: row?.name || '',
-    kind: row?.kind || 'otc',
-    type: 'BUY',
-    date: '',
-    price: row?.avgCost || 0,
-    shares: row?.shares || 0,
-    amount: row?.amount || 0,
-    note: 'OCR 导入，请核对交易日期与价格'
-  }, { idPrefix: 'ocr' }));
-  return {
-    draftTransactions: drafts,
-    warnings: result.warnings || [],
-    previewLines: result.previewLines || [],
-    recordCount: result.recordCount || drafts.length,
-    confidence: result.confidence || 0,
-    provider: result.provider || 'gemini-worker',
-    model: result.model || '',
-    promptVersion: result.promptVersion || '',
-    durationMs: result.durationMs || 0
-  };
-}
