@@ -7,7 +7,7 @@ import { readAccountAllocationSettings, buildAccountAllocationDigest } from './a
 import { readLedgerState } from './holdingsLedger.js';
 import { aggregateByCode, buildSoldLots, summarizePortfolio, summarizeSoldLots } from './holdingsLedgerCore.js';
 import { readVixSnapshot, resolveVixSignal, VIX_THRESHOLDS } from './vixSignal.js';
-import { trackAnalyticsEvent } from './analytics.js';
+import { trackAnalyticsEvent, trackAnalyticsEventOncePerDay } from './analytics.js';
 import { apiUrlWithFallback, fetchWithFallback } from './apiBase.js';
 import { deleteAccountResourceItem, fetchAccountResource, putAccountResourceItem } from './accountApi.js';
 import { readMarketAlerts, readHoldingAlerts } from './alertRules.js';
@@ -342,9 +342,27 @@ async function requestNotify(path, init = {}) {
     throw error;
   }
 
-  const notifyPlatform = path.includes('/email/') ? 'email' : path.includes('/ws/') ? 'pc' : path.includes('/settings') ? 'serverchan3' : 'ios';
-  trackAnalyticsEvent('notify_used', { path, notifyPlatform });
+  trackNotifyUsed(path, init.method);
   return payload;
+}
+
+function notifyPlatformOf(path) {
+  if (path.includes('/email/')) return 'email';
+  if (path.includes('/ws/')) return 'pc';
+  if (path.includes('/bark')) return 'bark';
+  if (path.includes('/serverchan3') || path.includes('/settings')) return 'serverchan3';
+  return 'general';
+}
+
+// 读接口（状态、事件轮询）每天每渠道只记一次；改配置的请求每次都记。
+function trackNotifyUsed(path, method = 'GET') {
+  const notifyPlatform = notifyPlatformOf(path);
+  const route = String(path).split('?')[0];
+  if (String(method || 'GET').toUpperCase() === 'GET') {
+    trackAnalyticsEventOncePerDay('notify_used', `${notifyPlatform}:view`, { path: route, notifyPlatform, kind: 'view' });
+  } else {
+    trackAnalyticsEvent('notify_used', { path: route, notifyPlatform, kind: 'change' });
+  }
 }
 
 // PR 2b：vix_signal 规则 — 上传当前 VIX 读数 + 阈值表，让 worker 能发 “跳到 30 / 40 / 50 ” 的跨阈值提醒。

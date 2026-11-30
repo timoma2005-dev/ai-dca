@@ -16,6 +16,7 @@ const PRIVILEGED_ROLE_CODES = new Set(['admin', 'superadmin']);
 const SESSION_START_KEY = 'aiDcaAnalyticsSessionStarted_v1';
 const OPT_OUT_KEY = 'aiDcaAnalyticsOptOut_v1';
 const ANON_DAILY_KEY = 'aiDcaAnalyticsAnonDaily_v1';
+const DAILY_ONCE_KEY = 'aiDcaAnalyticsDailyOnce_v1';
 const EVENT_STORE_RETRY_LIMITS = [MAX_EVENTS, 1000, 250, 50];
 const PENDING_STORE_RETRY_LIMITS = [MAX_PENDING_EVENTS, 250, 50, 10];
 const SENSITIVE_META_KEYS = new Set([
@@ -222,7 +223,7 @@ const ANONYMOUS_EVENT_TYPES = new Set([
 // 匿名事件只保留这些字段的原始值（字符串截断），其余（用户名、自由文本等）一律丢弃。
 const ANONYMOUS_META_KEYS = [
   'feature', 'action', 'invite', 'trigger', 'auto', 'opener', 'imported', 'skipped', 'reason',
-  'tab', 'flowId', 'stepId', 'stepIndex', 'taskId', 'flow', 'step', 'task', 'status', 'ok'
+  'access', 'variant', 'elapsedMs', 'tab', 'flowId', 'stepId', 'stepIndex', 'taskId', 'flow', 'step', 'task', 'status', 'ok'
 ];
 
 function trackAnonymousEvent(type, meta = {}) {
@@ -732,7 +733,23 @@ export function trackSessionStart(meta = {}) {
   });
 }
 
+// 同一事件 + key 每天只记一次（用于轮询类接口，避免每次请求都写一条）。
+export function trackAnalyticsEventOncePerDay(type, key, meta = {}) {
+  if (!type || typeof window === 'undefined') return null;
+  const date = new Date().toISOString().slice(0, 10);
+  const ls = safeStorage();
+  let saved = null;
+  try { saved = JSON.parse((ls && storageGetItem(ls, DAILY_ONCE_KEY)) || 'null'); } catch (_error) { saved = null; }
+  const seen = saved && saved.date === date && Array.isArray(saved.keys) ? saved.keys : [];
+  const id = `${type}:${key}`;
+  if (seen.includes(id)) return null;
+  const event = trackAnalyticsEvent(type, meta);
+  if (event && ls) storageSetItem(ls, DAILY_ONCE_KEY, JSON.stringify({ date, keys: [...seen, id].slice(-200) }));
+  return event;
+}
+
 export function trackSessionHeartbeat(meta = {}) {
+  if (typeof window !== 'undefined' && window.document?.visibilityState === 'hidden') return null;
   return trackAnalyticsEvent('session_heartbeat', {
     feature: 'session',
     action: 'heartbeat',

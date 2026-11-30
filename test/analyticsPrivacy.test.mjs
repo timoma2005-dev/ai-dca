@@ -7,6 +7,8 @@ import {
   setAnalyticsOptOut,
   trackAnalyticsEvent,
   trackFeatureEvent,
+  trackAnalyticsEventOncePerDay,
+  trackSessionHeartbeat,
   trackPageView,
   getAnalyticsMode
 } from '../src/app/analytics.js';
@@ -309,4 +311,19 @@ test('goatcounter hit is sent unless analytics is explicitly off', () => {
   off && (window.location.protocol = 'https:');
   trackPageView('strategy');
   assert.equal(off.beacons.length, 0);
+});
+
+test('trackAnalyticsEventOncePerDay records each key once per day', () => {
+  installBrowserMock();
+  assert.ok(trackAnalyticsEventOncePerDay('notify_used', 'general:view', { notifyPlatform: 'general' }));
+  assert.equal(trackAnalyticsEventOncePerDay('notify_used', 'general:view', { notifyPlatform: 'general' }), null);
+  assert.ok(trackAnalyticsEventOncePerDay('notify_used', 'email:view', { notifyPlatform: 'email' }));
+});
+
+test('session heartbeat is skipped while the page is hidden', () => {
+  installBrowserMock();
+  globalThis.window.document = { ...(globalThis.window.document || {}), visibilityState: 'hidden' };
+  assert.equal(trackSessionHeartbeat({ activeTab: 'home' }), null);
+  globalThis.window.document = { ...globalThis.window.document, visibilityState: 'visible' };
+  assert.ok(trackSessionHeartbeat({ activeTab: 'home' }));
 });

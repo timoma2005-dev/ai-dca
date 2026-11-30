@@ -63,6 +63,10 @@ const ACTIVE_STYLE = `[data-onboarding-active="true"]{outline:3px solid #6366f1!
  * 步骤提示宿主：监听 onboarding:start，按 catalog 的步骤依次找到 data-onboarding 目标，
  * 轻度高亮并在旁边显示气泡。不加全屏遮罩、不替用户执行任何操作；目标找不到就安静结束。
  */
+function currentTabParam() {
+  try { return new URLSearchParams(window.location.search).get('tab') || 'home'; } catch (_error) { return ''; }
+}
+
 export function StepHintHost({ paused: pausedProp = false, demoActive = false }) {
   const [run, setRun] = useState(null);
   const [placementBox, setPlacementBox] = useState(null);
@@ -163,12 +167,12 @@ export function StepHintHost({ paused: pausedProp = false, demoActive = false })
         return;
       }
       if (Date.now() - startedAt > ACCESS_GUARD_GRACE_MS && findAccessGuard()) {
-        trackFeatureEvent('onboarding', 'target_locked', { flowId: run.flowId, stepId: step.id, version: 2 });
+        trackFeatureEvent('onboarding', 'target_locked', { flowId: run.flowId, stepId: step.id, tab: currentTabParam(), elapsedMs: Date.now() - startedAt, version: 2 });
         end('locked');
         return;
       }
       if (Date.now() - startedAt > waitMs) {
-        trackFeatureEvent('onboarding', 'target_missing', { flowId: run.flowId, stepId: step.id, version: 2 });
+        trackFeatureEvent('onboarding', 'target_missing', { flowId: run.flowId, stepId: step.id, tab: currentTabParam(), elapsedMs: Date.now() - startedAt, version: 2 });
         end('target_missing');
         return;
       }
