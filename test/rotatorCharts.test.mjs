@@ -152,12 +152,20 @@ test('smoothSeries: one averaged point per minute', async () => {
   assert.deepEqual(smoothSeries([[b, 2.211], [b + 5, 2.212], [b + 10, 2.211], [b + 15, 2.212], [b + 60, 2.213]]), [[b + 15, 2.2115], [b + 60, 2.213]]);
 });
 
-test('closeAdvice uses the 14:56 snapshot when present', () => {
-  const snap = { enter: 15, holding: '159659', holding_name: '招商', cheapest: '159632', cheapest_name: '华安', gap_bps: 26, switch: true };
+test('closeAdvice treats the 14:56 snapshot as an estimate until the close-price one arrives', () => {
+  const est = closeAdvice({ close: { enter: 15, basis: '1456', holding: '159659', holding_name: '招商', cheapest: '159632', cheapest_name: '华安', gap_bps: 26, switch: true } });
+  assert.equal(est.final, false);
+  assert.equal(est.action, 'switch');
+  assert.match(est.text, /会从 招商 换到 华安（按 14:56 价持仓/);
+  assert.equal(closeAdvice({ close: { enter: 15, holding: '159659', holding_name: '招商', cheapest: '159632', cheapest_name: '华安', gap_bps: 8, switch: false } }).final, false);
+});
+
+test('closeAdvice uses the close-price snapshot when present', () => {
+  const snap = { enter: 15, basis: 'close', holding: '159659', holding_name: '招商', cheapest: '159632', cheapest_name: '华安', gap_bps: 26, switch: true };
   const hit = closeAdvice({ close: snap });
   assert.equal(hit.final, true);
   assert.equal(hit.action, 'switch');
-  assert.match(hit.text, /从 招商 换到 华安/);
+  assert.match(hit.text, /盘后按收盘价从 招商 换到 华安/);
   assert.match(hit.text, /0\.26%/);
   assert.equal(closeAdvice({ close: { ...snap, gap_bps: 8, switch: false } }).action, 'hold');
   assert.equal(closeAdvice({ close: { ...snap, holding: '159632', holding_name: '华安', gap_bps: 0, switch: false } }).action, 'hold');
