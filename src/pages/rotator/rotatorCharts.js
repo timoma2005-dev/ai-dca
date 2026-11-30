@@ -230,7 +230,7 @@ export function closeAdvice({ close, holdingName, cheapestName, gap, holding, ch
     if (close.holding === close.cheapest) return { ...base, action: 'hold', text: `不换：14:56 持仓 ${close.holding_name} 已是最便宜的` };
     const diff = `14:56 持仓 ${close.holding_name} 比最便宜的 ${close.cheapest_name} 贵 ${pctText(close.gap_bps)}，阈值 ${pctText(enter)}`;
     return close.switch
-      ? { ...base, action: 'switch', text: `收盘从 ${close.holding_name} 换到 ${close.cheapest_name}（${diff}）` }
+      ? { ...base, action: 'switch', text: `盘后按收盘价从 ${close.holding_name} 换到 ${close.cheapest_name}（${diff}）` }
       : { ...base, action: 'hold', text: `不换（${diff}）` };
   }
   if (!holding || !cheapest || !Number.isFinite(gap)) return null;
