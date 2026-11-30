@@ -28,7 +28,6 @@ const ICONS_BY_KEY = {
   markets: LineChart,
   shares: BarChart3,
   holdings: Wallet,
-  tradePlans: ListChecks,
   fundSwitch: Shuffle,
   notify: Bell,
   articles: BookOpen,

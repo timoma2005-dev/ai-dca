@@ -34,7 +34,7 @@ AI-DCA 是一个基金投资辅助工具，帮助用户进行持仓管理、基�
 | 权限管理 | `adminRbac` | 管理员 | 3 |
 | 数据修复 | `dataRepair` | 所有人 | 1 |
 
-已下线：交易计划 `tradePlans`（含定投 / 卖出 / VIX，2026-11-17 关闭菜单）、策略指南、新建计划独立页、量化页。新功能不要再往这些入口上挂。
+已下线：交易计划 `tradePlans`（含定投 / 卖出 / VIX；2026-11-17 关菜单，2026-11-30 删页面代码、行情页入口和通知页计划 / 定投规则，后端不再同步 / 编译 / 推送 `plans` / `dca` / `dca-list` 规则；账号资源里的 `plans/store` 等数据保留）、策略指南、新建计划独立页、量化页。新功能不要再往这些入口上挂。
 注册即送 VIP 试用，所以 VIP 功能实际只要求登录；SVIP 才是付费门槛。
 
 ---
@@ -302,7 +302,6 @@ function MyDropdown() {
 **已应用的组件**：
 - WatchlistSelector（自选列表下拉）
 - ChartToolbarPopover（图表工具栏）
-- TradePlansExperience（交易计划菜单）
 - Radix Popover 组件（自动应用 `modal=true`）
 
 **不要**：

@@ -80,14 +80,6 @@ export const DEMO_FEATURES = {
     // 游客读 seed 的本地账本；已登录走 mock 交易行 / 资金配置接口。演示中不推送；新增的自洽交易保留并在注册/升级后并入账号。
     load: () => import('./fixtures/holdings.js'),
   },
-  tradePlans: {
-    ready: true,
-    limit: 'save',
-    keeps: true,
-    points: ['按回撤分档加仓，到价提醒', '定期或智能定投，高位少投低位多投', '计划和持仓自动对齐'],
-    // 本地 seed 加仓 / 定投计划，mock 账号计划资源与通知状态 GET；演示中不云同步。新建的计划保留并在注册/升级后按 id 带入。
-    load: () => import('./fixtures/tradePlans.js'),
-  },
   dataRepair: {
     ready: true,
     limit: 'save',

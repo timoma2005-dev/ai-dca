@@ -2,20 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { lockLabelFor, sortAccessibleFirst } from '../app/rbac/menuModel.js';
 import {
   ArrowRight,
-  BarChart3,
   Lock,
   Search,
   Wallet,
   X,
 } from 'lucide-react';
 import { readLedgerState } from '../app/holdingsLedger.js';
-import { readPlanList } from '../app/plan.js';
 import { resolveMenuIcon } from './rbac/menu-icons.js';
 
 // 页面入口来自服务端 RBAC 菜单；本地只补充搜索用的描述与拼音关键字。
 export const TAB_SEARCH_META = {
   holdings: { desc: '基金持仓、汇总收益', keywords: 'holdings cangwei chicang' },
-  tradePlans: { desc: '加仓 / 定投策略', keywords: 'tradeplans plans jihua dca' },
   fundSwitch: { desc: '切换链路与执行', keywords: 'fundswitch switch qiehuan' },
   notify: { desc: '推送配置与状态', keywords: 'notify push tongzhi' },
   adminAuction: { desc: '纳指期指与 ETF 竞价行情', keywords: 'adminauction auction jingjia' },
@@ -70,7 +67,6 @@ function kindLabel(kind) {
 export function GlobalSearch({ open, onClose, onSelectTab, onSelectFund, menus = [] }) {
   const [query, setQuery] = useState('');
   const [funds, setFunds] = useState([]);
-  const [plans, setPlans] = useState([]);
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -80,12 +76,6 @@ export function GlobalSearch({ open, onClose, onSelectTab, onSelectFund, menus =
       setFunds(pickFundsFromLedger(readLedgerState()));
     } catch (_err) {
       setFunds([]);
-    }
-    try {
-      const list = readPlanList();
-      setPlans(Array.isArray(list) ? list : []);
-    } catch (_err) {
-      setPlans([]);
     }
     function onKey(event) {
       if (event.key === 'Escape' && typeof onClose === 'function') onClose();
@@ -118,16 +108,6 @@ export function GlobalSearch({ open, onClose, onSelectTab, onSelectFund, menus =
       .slice(0, 12);
   }, [funds, q]);
 
-  const planResults = useMemo(() => {
-    if (!q) return [];
-    return plans
-      .filter((plan) => {
-        const hay = `${plan.name || ''} ${plan.code || ''} ${plan.id || ''}`.toLowerCase();
-        return hay.includes(q);
-      })
-      .slice(0, 12);
-  }, [plans, q]);
-
   if (!open) return null;
 
   function handlePickTab(key, options) {
@@ -140,7 +120,7 @@ export function GlobalSearch({ open, onClose, onSelectTab, onSelectFund, menus =
   }
 
   const noResults =
-    !!q && fundResults.length === 0 && planResults.length === 0 && tabResults.length === 0;
+    !!q && fundResults.length === 0 && tabResults.length === 0;
 
   return (
     <div
@@ -171,20 +151,6 @@ export function GlobalSearch({ open, onClose, onSelectTab, onSelectFund, menus =
                 title={fund.name}
                 sub={`${fund.code}${fund.kind ? ` · ${kindLabel(fund.kind)}` : ''}`}
                 onClick={() => handlePickFund(fund.code)}
-              />
-            ))}
-          </Section>
-        ) : null}
-
-        {planResults.length > 0 ? (
-          <Section title="交易计划">
-            {planResults.map((plan) => (
-              <ResultRow
-                key={`plan-${plan.id || plan.name}`}
-                icon={BarChart3}
-                title={plan.name || '未命名计划'}
-                sub={plan.code ? `代码 ${plan.code}` : '加仓 / 定投计划'}
-                onClick={() => handlePickTab('tradePlans')}
               />
             ))}
           </Section>

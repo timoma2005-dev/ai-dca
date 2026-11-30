@@ -442,44 +442,34 @@ function handleSettings(db, account, body) {
   } });
 }
 
-// 已删计划的通知规则清理：CF notify 按 notify_rules 经 outbox 同步过去的副本发计划提醒，而 /sync 只写 cn-data 的
-// client 记录，用户删掉计划后 CF 副本还在、继续提醒（2026-11-09 1098185446）。
-// 以账号资源 plans/store 为准：规则对应的计划已不在（记录已删或从未存在）就删规则并发 delete-rule。
-// 不用 /sync 的 payload.plans 判断：有设备会同步空列表（计划仍在），按它删会误伤。
-export function purgeDeletedPlanRules(db, account, now = nowIso()) {
-  const store = db.prepare("SELECT deleted FROM account_resources WHERE user_id = ? AND resource = 'plans/store'").get(account.userId);
-  if (!store) return [];
-  const live = new Set(db.prepare("SELECT record_id FROM account_resource_records WHERE user_id = ? AND resource = 'plans/store' AND record_kind = 'item' AND deleted = 0")
-    .all(account.userId).map((row) => row.record_id));
-  const removed = [];
-  for (const row of db.prepare("SELECT client_id, rule_id FROM notify_rules WHERE user_id = ? AND rule_type = 'plans'").all(account.userId)) {
-    if (live.has(row.rule_id)) continue;
-    db.prepare('DELETE FROM notify_rules WHERE user_id = ? AND client_id = ? AND rule_id = ?').run(account.userId, row.client_id, row.rule_id);
-    enqueueEvent(db, 'notify', 'delete-rule', { user_id: account.userId, client_id: row.client_id, rule_id: row.rule_id, updated_at: now });
-    removed.push(row.rule_id);
+// 2026-11-30 交易计划 / 定投下线：这三类规则不再同步；已有的删掉并发 delete-rule，CF 副本也随之停发。
+// 计划本身（plans/store、dca/store）仍留在账号资源里。不传 account 时清全部用户。
+export const RETIRED_RULE_TYPES = ['plans', 'dca', 'dca-list'];
+export function purgeRetiredPlanRules(db, account = null, now = nowIso()) {
+  const where = `rule_type IN (${RETIRED_RULE_TYPES.map(() => '?').join(', ')})`;
+  const rows = account
+    ? db.prepare(`SELECT user_id, client_id, rule_id FROM notify_rules WHERE user_id = ? AND ${where}`).all(account.userId, ...RETIRED_RULE_TYPES)
+    : db.prepare(`SELECT user_id, client_id, rule_id FROM notify_rules WHERE ${where}`).all(...RETIRED_RULE_TYPES);
+  for (const row of rows) {
+    db.prepare('DELETE FROM notify_rules WHERE user_id = ? AND client_id = ? AND rule_id = ?').run(row.user_id, row.client_id, row.rule_id);
+    enqueueEvent(db, 'notify', 'delete-rule', { user_id: row.user_id, client_id: row.client_id, rule_id: row.rule_id, updated_at: now });
   }
-  return removed;
+  return rows.map((row) => row.rule_id);
 }
 
 const RULE_FEATURES = [
-  ['plans', (payload) => payload.plans],
-  ['dca', (payload) => (payload.dca && typeof payload.dca === 'object' ? [{ ...payload.dca, __active: true }] : [])],
-  ['dca-list', (payload) => payload.dcaList],
   ['market-alerts', (payload) => payload.marketAlerts],
   ['holding-alerts', (payload) => payload.holdingAlerts]
 ];
 
 // /sync → notify_rules → outbox → CF notify_user_feature_items。CF 按这份副本发提醒，/sync 以前不入队，
 // 导致 10-12 迁移后的新增/修改/删除都到不了 CF。按 CF splitFeatureItems 同样的拆法对齐：
-// 有变化才 upsert；payload 里没有的删掉。计划例外：payload 没有但 plans/store 里仍在的不删
-// （有设备会同步空列表），plans/store 里已删的一律删（purgeDeletedPlanRules）。
+// 有变化才 upsert；payload 里没有的删掉。已下线的计划 / 定投规则一律删（purgeRetiredPlanRules）。
 export function syncNotifyRules(db, account, payload = {}, now = nowIso()) {
   const client = account.clientId;
   const existing = db.prepare('SELECT rule_id, rule_type, payload, enabled FROM notify_rules WHERE user_id = ? AND client_id = ?')
     .all(account.userId, client);
   const byId = new Map(existing.map((row) => [row.rule_id, row]));
-  const livePlans = new Set(db.prepare("SELECT record_id FROM account_resource_records WHERE user_id = ? AND resource = 'plans/store' AND record_kind = 'item' AND deleted = 0")
-    .all(account.userId).map((row) => row.record_id));
   const keep = new Set();
   const stats = { upserted: 0, deleted: 0 };
   for (const [type, pick] of RULE_FEATURES) {
@@ -505,12 +495,11 @@ export function syncNotifyRules(db, account, payload = {}, now = nowIso()) {
   }
   for (const row of existing) {
     if (keep.has(row.rule_id)) continue;
-    if (row.rule_type === 'plans' && livePlans.has(row.rule_id)) continue;
     db.prepare('DELETE FROM notify_rules WHERE user_id = ? AND client_id = ? AND rule_id = ?').run(account.userId, client, row.rule_id);
     enqueueEvent(db, 'notify', 'delete-rule', { user_id: account.userId, client_id: client, rule_id: row.rule_id, updated_at: now });
     stats.deleted += 1;
   }
-  stats.deleted += purgeDeletedPlanRules(db, account, now).length;
+  stats.deleted += purgeRetiredPlanRules(db, account, now).length;
   return stats;
 }
 

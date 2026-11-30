@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { motionTokens } from '../../components/arc/lib/motion-tokens.js';
-import { ArrowUp, Bell, CalendarClock, Loader2, Maximize2, Search, Star, TrendingDown, TrendingUp, Wallet, X, BarChart3 } from 'lucide-react';
+import { ArrowUp, Bell, Loader2, Maximize2, Search, Star, Wallet, X, BarChart3 } from 'lucide-react';
 import { fetchKline, fetchQuotes, searchSymbols } from '../../app/marketsApi.js';
 import { CN_ETF_WATCHLIST_PRESETS } from '../../app/marketsWatchlistStorage.js';
 import { getNavHistory, getNavSnapshot, getCnEtfPremiumSnapshot } from '../../app/navService.js';
@@ -889,7 +889,6 @@ export function SymbolDetailPanel({
       && !hasEnoughChartCandles(effectiveChartCandles, chartRange, chartCustomRange),
   });
   const sparkFallback = cnFundParam === 'price' && (!hasFullCandles && Array.isArray(sparkPoints) && sparkPoints.length >= 2) ? sparkPoints : null;
-  const canCreateSellPlan = Boolean(row.isHeld || row.holding || tradeMarkers.length);
   const detailActionButtonClass = 'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#dadce0] bg-white px-2.5 text-[12px] font-semibold text-[#1f1f1f] transition hover:bg-[#f1f3f4] disabled:cursor-not-allowed disabled:opacity-45 sm:h-9 sm:px-3 sm:text-[13px]';
 
   return (
@@ -969,34 +968,6 @@ export function SymbolDetailPanel({
             >
               <Wallet size={14} />
               加入持仓
-            </button>
-            <button
-              type="button"
-              onClick={() => onMarketAction('plan-new', row)}
-              className={detailActionButtonClass}
-              title="带入当前标的，设置分批买入计划"
-            >
-              <TrendingUp size={14} />
-              设置买入计划
-            </button>
-            <button
-              type="button"
-              onClick={() => onMarketAction('dca-new', row)}
-              className={detailActionButtonClass}
-              title="带入当前标的，设置定投计划"
-            >
-              <CalendarClock size={14} />
-              定投
-            </button>
-            <button
-              type="button"
-              onClick={() => onMarketAction('sell-new', row)}
-              disabled={!canCreateSellPlan}
-              className={detailActionButtonClass}
-              title={canCreateSellPlan ? '为当前持仓设置卖出规则' : '先加入持仓后再设置卖出规则'}
-            >
-              <TrendingDown size={14} />
-              卖出
             </button>
           </div>
         ) : null}

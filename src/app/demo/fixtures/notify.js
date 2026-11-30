@@ -15,7 +15,6 @@ import {
   SWITCH_CONFIG_CACHE_KEY, SWITCH_CONFIG_PATH, SWITCH_DEMO_CLIENT_ID, SWITCH_DEMO_RULES, buildSwitchDemoConfig, switchDemoComputedAt,
 } from './fundSwitch.js';
 import { getPreviousTradingDayShanghai } from '../../holidaysCN.js';
-import { tradePlansDemoSeed } from './tradePlansData.js';
 
 export const NOTIFY_STATUS_PATH = '/api/notify/status';
 export const NOTIFY_EVENTS_PATH = '/api/notify/events';
@@ -399,7 +398,6 @@ export default {
       [NOTIFY_HOLDING_ALERTS_KEY, '[]'],
       [NOTIFY_PRESETS_KEY, JSON.stringify({ daily: { enabled: true }, premium: { enabled: true, threshold: PREMIUM_ALERT_THRESHOLD } })],
       [SWITCH_CONFIG_CACHE_KEY, JSON.stringify(buildSwitchDemoConfig())],
-      ...tradePlansDemoSeed(),
     ];
   },
   createFixtures() {

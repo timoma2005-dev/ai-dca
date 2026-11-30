@@ -63,15 +63,6 @@ const REFACTOR_PHASES = [
     budgets: [['src/pages/NotifyExperience.jsx', 880]]
   },
   {
-    name: 'new plan layout',
-    activationFile: 'src/pages/NewPlanExperience.jsx',
-    requiredFiles: [
-      'src/pages/NewPlanExperience.jsx',
-      'src/pages/NewPlanExperienceLayout.jsx'
-    ],
-    budgets: [['src/pages/NewPlanExperience.jsx', 650]]
-  },
-  {
     name: 'markets worker runtime',
     activationFile: 'workers/markets/src/marketRuntime.js',
     requiredFiles: [
@@ -117,7 +108,6 @@ const BASE_LINE_BUDGETS = [
   ['src/pages/HoldingsExperience.jsx', 1300],
   ['src/pages/FundSwitchExperience.jsx', 100],
   ['src/pages/NotifyExperience.jsx', 1150],
-  ['src/pages/NewPlanExperience.jsx', 1000],
   ['workers/ocr-proxy/src/index.js', 950],
   ['workers/markets/src/index.js', 1250],
   ['workers/notify/src/evaluator.js', 1300],

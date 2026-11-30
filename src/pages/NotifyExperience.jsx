@@ -23,8 +23,6 @@ import { useNotifyEmailChannel } from './notify/useNotifyEmailChannel.js';
 import { navigateWorkspace } from './notify/workspaceNavigation.js';
 import { buildNotifyMeta } from './notify/notifyAnalyticsMeta.js';
 import { saveNotificationChannelWithRebind } from './notify/notificationRebind.js';
-import { readPlanList } from '../app/plan.js';
-import { readDcaList } from '../app/dca.js';
 import { CLOUD_SYNC_SESSION_EVENT, loadCloudSession } from '../app/authClient.js';
 import { openAccountAuth } from '../app/accountAuthEvents.js';
 export function NotifyExperience({ embedded = false }) {
@@ -68,8 +66,6 @@ export function NotifyExperience({ embedded = false }) {
   const [isSyncingHoldingsDigest, setIsSyncingHoldingsDigest] = useState(false);
   const [isTestingHoldingsNotify, setIsTestingHoldingsNotify] = useState(false);
   const [testingNotifyChannel, setTestingNotifyChannel] = useState('');
-  const [tradePlans, setTradePlans] = useState(() => readPlanList());
-  const [dcaPlans, setDcaPlans] = useState(() => readDcaList());
   const switchConfig = useSwitchNotifyRules(notifyConfig.notifyClientId);
   const [returnPath, setReturnPath] = useState('');
   const [testDialogOpen, setTestDialogOpen] = useState(false);
@@ -876,12 +872,10 @@ export function NotifyExperience({ embedded = false }) {
     <div className={cx('mx-auto max-w-7xl space-y-5', embedded ? 'px-4 sm:px-6' : 'px-6')}><header className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-3"><h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-[28px]">通知管理</h1><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />运行正常</span></div><p className="mt-1.5 text-sm text-slate-500">在这里管理通知渠道、提醒规则与最近送达记录。</p></div></header>
       <div className="space-y-5">
         {renderConfigCard()}
-        <NotifyPresetSection holdingsRule={holdingsRule} holdingAlerts={holdingAlerts} marketAlerts={marketAlerts} handleApplyPresetAlerts={handleApplyPresetAlerts} handleToggleHoldingsRule={handleToggleHoldingsRule} tradePlans={tradePlans} setTradePlans={setTradePlans} dcaPlans={dcaPlans} setDcaPlans={setDcaPlans} notifyMeta={notifyMeta} setNotifyError={setNotifyError} isLoggedIn={isLoggedIn} barkConfigured={barkConfigured} serverChan3Configured={serverChan3Configured} emailConfigured={emailConfigured} pcConfigured={pcConfigured} />
+        <NotifyPresetSection holdingsRule={holdingsRule} holdingAlerts={holdingAlerts} marketAlerts={marketAlerts} handleApplyPresetAlerts={handleApplyPresetAlerts} handleToggleHoldingsRule={handleToggleHoldingsRule} notifyMeta={notifyMeta} setNotifyError={setNotifyError} isLoggedIn={isLoggedIn} barkConfigured={barkConfigured} serverChan3Configured={serverChan3Configured} emailConfigured={emailConfigured} pcConfigured={pcConfigured} />
         <NotifyRulesCard
           marketAlerts={marketAlerts}
           holdingAlerts={holdingAlerts}
-          tradePlans={tradePlans}
-          dcaPlans={dcaPlans}
           holdingsRule={holdingsRule}
           switchConfig={switchConfig}
           title="高级规则" subtitle="按标的逐条细调。预设生成的规则带有“预设”标记，开关请回到上方预设区操作。" hideHoldingsRow
@@ -889,8 +883,6 @@ export function NotifyExperience({ embedded = false }) {
           onDeleteMarketAlert={handleDeleteMarketAlert}
           onEditHoldingAlert={handleEditHoldingAlert}
           onDeleteHoldingAlert={handleDeleteHoldingAlert}
-          onNavigateToTradePlans={() => navigateWorkspace('tradePlans')}
-          onNavigateToDca={() => navigateWorkspace('tradePlans', { hash: '#dca' })}
           onNavigateToSwitch={() => navigateWorkspace('fundSwitch')}
           onToggleHoldingsRule={handleToggleHoldingsRule}
           expanded={rulesExpanded}
@@ -926,8 +918,6 @@ export function NotifyExperience({ embedded = false }) {
         onClose={() => setTestDialogOpen(false)}
         marketAlerts={marketAlerts}
         holdingAlerts={holdingAlerts}
-        tradePlans={tradePlans}
-        dcaPlans={dcaPlans}
         holdingsRule={holdingsRule}
         switchConfig={switchConfig}
         onSendTest={handleSendTestNotify}

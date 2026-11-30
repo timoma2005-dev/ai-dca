@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronDown, Percent, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { ChevronDown, Percent, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { cx } from '../components/experience-ui.jsx';
 import { useNotifyPresets } from './notify/useNotifyPresets.js';
@@ -10,8 +10,6 @@ const PRESET_META = [
   { id: 'gain', icon: TrendingUp, tone: 'bg-rose-50 text-rose-600', name: '持仓大涨提醒' },
   { id: 'loss', icon: TrendingDown, tone: 'bg-emerald-50 text-emerald-600', name: '持仓大跌提醒' },
   { id: 'premium', icon: Percent, tone: 'bg-amber-50 text-amber-600', name: '溢价异常提醒' },
-  { id: 'dca', icon: CalendarClock, tone: 'bg-cyan-50 text-cyan-600', name: '定投执行提醒' },
-  { id: 'plan', icon: Target, tone: 'bg-purple-50 text-purple-600', name: '交易计划提醒' },
 ];
 
 function Switch({ checked, onChange, label, disabled }) {
@@ -58,10 +56,6 @@ function presetDescription(id, presets, counts) {
       return (<>任一持仓亏损超过 <b className="font-semibold text-indigo-600">{p.threshold}%</b> 时提醒</>);
     case 'premium':
       return (<>QDII / ETF 溢价率超过 <b className="font-semibold text-indigo-600">{p.threshold}%</b></>);
-    case 'dca':
-      return (<>定投扣款日提醒{counts.dca ? <>（<b className="font-semibold text-indigo-600">{counts.dca}</b> 个计划）</> : '（暂无定投计划）'}</>);
-    case 'plan':
-      return (<>价格触及计划买入 / 卖出价时提醒{counts.plan ? <>（<b className="font-semibold text-indigo-600">{counts.plan}</b> 个计划）</> : '（暂无交易计划）'}</>);
     default:
       return null;
   }
@@ -87,10 +81,6 @@ function presetDetail(id, presets, counts, onChangeThreshold, disabled) {
           <p className="text-xs text-slate-400">仅场内标的 · 适用于全部 {counts.holdings} 只持仓中有溢价数据的标的</p>
         </div>
       );
-    case 'dca':
-      return <p className="text-xs text-slate-400">一键开关全部定投计划的到期提醒 · 当前 {counts.dca} 个计划</p>;
-    case 'plan':
-      return <p className="text-xs text-slate-400">在交易计划中设置买入 / 卖出价后自动生效 · 当前 {counts.plan} 个计划</p>;
     default:
       return null;
   }
@@ -98,7 +88,7 @@ function presetDetail(id, presets, counts, onChangeThreshold, disabled) {
 
 export function NotifyPresetCard({
   presets,
-  counts = { holdings: 0, dca: 0, plan: 0 },
+  counts = { holdings: 0 },
   hasChannel = true,
   disabled = false,
   onTogglePreset,
@@ -172,10 +162,6 @@ export function NotifyPresetSection({
   marketAlerts,
   handleApplyPresetAlerts,
   handleToggleHoldingsRule,
-  tradePlans,
-  setTradePlans,
-  dcaPlans,
-  setDcaPlans,
   notifyMeta,
   setNotifyError,
   isLoggedIn,
@@ -196,8 +182,6 @@ export function NotifyPresetSection({
     marketAlerts,
     handleApplyPresetAlerts,
     handleToggleHoldingsRule,
-    setTradePlans,
-    setDcaPlans,
     notifyMeta,
     setNotifyError,
     isLoggedIn,
@@ -207,7 +191,6 @@ export function NotifyPresetSection({
       <NotifyDemoTeaserCard />
       <NotifyRecommendationSection
         presets={notifyPresets}
-        dcaCount={dcaPlans.length}
         disabled={isApplyingPreset}
         notifyMeta={notifyMeta}
         onTogglePreset={handleTogglePreset}
@@ -215,7 +198,7 @@ export function NotifyPresetSection({
       />
       <NotifyPresetCard
         presets={notifyPresets}
-        counts={{ holdings: presetHoldingsCount, dca: dcaPlans.length, plan: tradePlans.length }}
+        counts={{ holdings: presetHoldingsCount }}
         hasChannel={Boolean(barkConfigured || serverChan3Configured || emailConfigured || pcConfigured)}
         disabled={isApplyingPreset}
         onTogglePreset={handleTogglePreset}

@@ -1095,11 +1095,10 @@ export function MarketsExperience() {
     });
     const routeByAction = {
       'holding-buy': { tab: 'holdings', hash: '' },
-      'plan-new': { tab: 'tradePlans', hash: '#new' },
-      'dca-new': { tab: 'tradePlans', hash: '#dca-new' },
       'fund-switch': { tab: 'fundSwitch', search: `symbol=${encodeURIComponent(code || symbol)}` },
     };
-    const route = routeByAction[action] || { tab: 'tradePlans', hash: '#sell-new' };
+    const route = routeByAction[action];
+    if (!route) return;
     window.dispatchEvent(new CustomEvent('workspace:navigate', { detail: route }));
   }, [market, isActiveOtcList]);
 

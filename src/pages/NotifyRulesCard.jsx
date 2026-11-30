@@ -1,4 +1,4 @@
-import { ArrowLeft, Bell, CalendarClock, Edit2, MoreVertical, Percent, RefreshCw, Send, Shuffle, TrendingDown, Wallet } from 'lucide-react';
+import { ArrowLeft, Bell, Edit2, MoreVertical, Percent, RefreshCw, Send, Shuffle, TrendingDown, Wallet } from 'lucide-react';
 import { useEffect } from 'react';
 import { cx } from '../components/experience-ui.jsx';
 
@@ -36,8 +36,6 @@ function Row({ icon, tone, name, condition, enabled, action, lastTriggered = '�
 export function NotifyRulesCard({
   marketAlerts = [],
   holdingAlerts = [],
-  tradePlans = [],
-  dcaPlans = [],
   holdingsRule,
   switchConfig,
   title = '提醒规则',
@@ -47,8 +45,6 @@ export function NotifyRulesCard({
   onDeleteMarketAlert,
   onEditHoldingAlert,
   onDeleteHoldingAlert,
-  onNavigateToTradePlans,
-  onNavigateToDca,
   onNavigateToSwitch,
   onToggleHoldingsRule,
   expanded,
@@ -61,8 +57,6 @@ export function NotifyRulesCard({
   onOpenTestDialog
 }) {
   const priceAlerts = [...marketAlerts.map((item) => ({ ...item, source: 'market' })), ...holdingAlerts.map((item) => ({ ...item, source: 'holding' }))];
-  const tradeRules = tradePlans.filter((plan) => plan?.notify && typeof plan.notify === 'object');
-  const dcaRules = dcaPlans.filter((plan) => plan?.notify && typeof plan.notify === 'object');
   const switchRules = (Array.isArray(switchConfig?.rules) ? switchConfig.rules : []).filter((rule) => (rule?.benchmarkCodes?.length || rule?.enabledCodes?.length));
 
   useEffect(() => {
@@ -116,14 +110,6 @@ export function NotifyRulesCard({
 
           <button
             type="button"
-            onClick={onNavigateToTradePlans}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 cursor-pointer transition"
-          >
-            <span className="text-base leading-none">＋</span>新建规则
-          </button>
-
-          <button
-            type="button"
             onClick={onToggleExpand}
             className="min-h-9 rounded-lg px-2.5 text-xs font-semibold text-slate-500 hover:bg-slate-50 cursor-pointer"
           >
@@ -150,10 +136,8 @@ export function NotifyRulesCard({
               : (alert.name || alert.symbol || '价格提醒');
             return <Row key={alert.id} icon={alert.alertType === 'loss' ? <TrendingDown className="h-4 w-4" /> : <Bell className="h-4 w-4" />} tone={alert.alertType === 'loss' ? 'rose' : 'indigo'} name={displayName} condition={`${alert.symbol || ''} ${typeLabel} ${alert.threshold ?? '—'}%`} enabled={Boolean(alert.enabled)} action={editAction(handler, alert)} />;
           })}
-          {tradeRules.map((plan) => <Row key={plan.id} icon={<Bell className="h-4 w-4" />} tone="purple" name={plan.name || plan.symbol || '交易计划提醒'} condition={`${plan.symbol || ''}${plan.buyAt ? ` 价格达到 ¥${Number(plan.buyAt).toFixed(2)}` : ' 按交易计划触发'}`} enabled={Boolean(plan.notify?.enabled)} action={<button type="button" onClick={onNavigateToTradePlans} className="px-2 py-1 text-xs font-semibold text-indigo-600 cursor-pointer">编辑</button>} />)}
-          {dcaRules.map((plan) => <Row key={plan.id} icon={<CalendarClock className="h-4 w-4" />} tone="amber" name={plan.name || plan.symbol || '定投提醒'} condition={`${plan.schedule || '按计划'} 提醒执行定投${plan.amount ? ` · ¥${plan.amount}` : ''}`} enabled={Boolean(plan.notify?.enabled)} action={<button type="button" onClick={onNavigateToDca} className="px-2 py-1 text-xs font-semibold text-indigo-600 cursor-pointer">编辑</button>} />)}
           {switchRules.map((rule, index) => <Row key={rule.id || index} icon={<Shuffle className="h-4 w-4" />} tone="cyan" name={rule.name || `切换规则 ${index + 1}`} condition={`持仓基准 ${rule.benchmarkCodes?.length || 0} 只 · 候选 ${rule.enabledCodes?.length || 0} 只`} enabled={Boolean(switchConfig?.enabled && rule.enabled !== false)} action={<button type="button" onClick={onNavigateToSwitch} className="px-2 py-1 text-xs font-semibold text-indigo-600 cursor-pointer">编辑</button>} />)}
-          {!priceAlerts.length && !tradeRules.length && !dcaRules.length && !switchRules.length ? <div className="border-t border-slate-100 px-5 py-5 text-center text-sm text-slate-500">{hideHoldingsRow ? '暂无逐条规则。点击“新建规则”添加，或回到上方开启提醒预设。' : '当前仅有持仓收益提醒。点击“新建规则”添加更多提醒。'}</div> : null}
+          {!priceAlerts.length && !switchRules.length ? <div className="border-t border-slate-100 px-5 py-5 text-center text-sm text-slate-500">{hideHoldingsRow ? '暂无逐条规则。回到上方开启提醒预设，或在行情 / 持仓页添加提醒。' : '当前仅有持仓收益提醒。可在行情 / 持仓页添加更多提醒。'}</div> : null}
         </div>
       ) : null}
     </section>

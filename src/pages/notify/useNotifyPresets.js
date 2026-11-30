@@ -2,9 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateByCode } from '../../app/holdingsLedgerCore.js';
 import { readLedgerState } from '../../app/holdingsLedger.js';
 import { readHoldingAlerts, readMarketAlerts } from '../../app/alertRules.js';
-import { buildNotifySyncPayload, syncTradePlanRules } from '../../app/notifySync.js';
-import { setAllPlansNotifyEnabled } from '../../app/plan.js';
-import { setAllDcaNotifyEnabled } from '../../app/dca.js';
 import { showActionToast } from '../../app/toast.js';
 import { trackActionResult, trackFeatureEvent } from '../../app/analytics.js';
 import {
@@ -28,8 +25,6 @@ export function useNotifyPresets({
   marketAlerts,
   handleApplyPresetAlerts,
   handleToggleHoldingsRule,
-  setTradePlans,
-  setDcaPlans,
   notifyMeta,
   setNotifyError,
   isLoggedIn,
@@ -96,18 +91,6 @@ export function useNotifyPresets({
         }
         trackActionResult('notify', 'preset_toggle', 'success', { ...notifyMeta(), presetId, nextEnabled, alertCount: presetAlerts.length });
         return;
-      }
-      if (presetId === 'dca' || presetId === 'plan') {
-        const updated = presetId === 'dca' ? setAllDcaNotifyEnabled(nextEnabled) : setAllPlansNotifyEnabled(nextEnabled);
-        if (presetId === 'dca') {
-          setDcaPlans(updated);
-        } else {
-          setTradePlans(updated);
-        }
-        await syncTradePlanRules(buildNotifySyncPayload());
-        updatePresetState(presetId, { enabled: nextEnabled });
-        showActionToast(nextEnabled ? `已开启「${presetName}」` : `已关闭「${presetName}」`, 'success');
-        trackActionResult('notify', 'preset_toggle', 'success', { ...notifyMeta(), presetId, nextEnabled, planCount: updated.length });
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : '预设开关失败';

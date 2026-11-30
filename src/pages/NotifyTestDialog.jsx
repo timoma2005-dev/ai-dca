@@ -1,4 +1,4 @@
-import { Bell, Calendar, CheckCircle2, Send, Shuffle, TrendingUp, Wallet, X } from 'lucide-react';
+import { Bell, CheckCircle2, Send, Shuffle, Wallet, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { cx, primaryButtonClass, secondaryButtonClass } from '../components/experience-ui.jsx';
 
@@ -14,8 +14,6 @@ export function NotifyTestDialog({
   onClose,
   marketAlerts = [],
   holdingAlerts = [],
-  tradePlans = [],
-  dcaPlans = [],
   holdingsRule,
   switchConfig,
   onSendTest
@@ -44,22 +42,6 @@ export function NotifyTestDialog({
         }))
       ]
     },
-    'trade-plan': {
-      label: '交易计划',
-      description: '买入与止盈提醒',
-      icon: TrendingUp,
-      rules: tradePlans
-        .filter((plan) => plan.notify?.enabled)
-        .map((plan) => ({ id: plan.id, label: plan.name || plan.symbol, detail: plan.symbol || '交易计划', type: 'plan' }))
-    },
-    dca: {
-      label: '定投提醒',
-      description: '周期执行提醒',
-      icon: Calendar,
-      rules: dcaPlans
-        .filter((plan) => plan.notify?.enabled)
-        .map((plan) => ({ id: plan.id, label: plan.name || plan.symbol, detail: plan.schedule || plan.symbol || '定投计划', type: 'dca' }))
-    },
     switch: {
       label: '切换规则',
       description: '基金切换提醒',
@@ -85,7 +67,7 @@ export function NotifyTestDialog({
         ? [{ id: 'holdings-daily', label: '持仓当日收益', detail: '全仓加权收益率', type: 'holdings' }]
         : []
     }
-  }), [marketAlerts, holdingAlerts, tradePlans, dcaPlans, holdingsRule?.enabled, switchConfig]);
+  }), [marketAlerts, holdingAlerts, holdingsRule?.enabled, switchConfig]);
 
   const availableTypes = useMemo(
     () => Object.entries(ruleOptions).filter(([, option]) => option.rules.length > 0),

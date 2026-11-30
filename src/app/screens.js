@@ -4,12 +4,11 @@ export const PROJECT_TITLE = '美股策略助手';
 // 主 tab 顺序与元数据：所有页面都通过 WorkspacePage（侧边栏 + ?tab=）展示。
 // 菜单可见性 / 锁定 / 顺序以服务端 RBAC 菜单为准（src/app/rbac/*）；这里只保留 key → 链接 / 标题的本地映射。
 export const DEFAULT_WORKSPACE_TAB = 'home';
-export const PRIMARY_TAB_ORDER = ['home', 'markets', 'shares', 'holdings', 'tradePlans', 'fundSwitch', 'notify', 'articles', 'dataRepair'];
+export const PRIMARY_TAB_ORDER = ['home', 'markets', 'shares', 'holdings', 'fundSwitch', 'notify', 'articles', 'dataRepair'];
 export const ADMIN_TAB_ORDER = ['adminRadar', 'adminAuction', 'adminRotator', 'adminHongli', 'adminRbac'];
 
 export const PRIMARY_TAB_META = {
   home: { label: '首页', hrefKey: 'home' },
-  tradePlans: { label: '交易计划', hrefKey: 'tradePlans' },
   fundSwitch: { label: '基金切换', hrefKey: 'fundSwitch' },
   markets: { label: '行情中心', hrefKey: 'markets' },
   shares: { label: '份额新增', hrefKey: 'shares' },
@@ -28,7 +27,8 @@ export const WORKSPACE_TAB_META = { ...PRIMARY_TAB_META };
 
 // 历史独立页继续映射到现有主 tab；home 已恢复为真实首页。
 export const LEGACY_TAB_REDIRECTS = {
-  dca: { tab: 'tradePlans', hash: '#dca' },
+  dca: { tab: DEFAULT_WORKSPACE_TAB },
+  tradePlans: { tab: DEFAULT_WORKSPACE_TAB },
   quant: { tab: DEFAULT_WORKSPACE_TAB },
   adminQuant: { tab: DEFAULT_WORKSPACE_TAB },
   'quant:v2': { tab: DEFAULT_WORKSPACE_TAB },
@@ -41,9 +41,6 @@ export function createPageLinks({ inPagesDir = false } = {}) {
   const homeHref = inPagesDir ? '../home.html' : './home.html';
   return {
     home: homeHref,
-    tradePlans: `${homeHref}?tab=tradePlans`,
-    tradePlansHome: `${homeHref}?tab=tradePlans#home`,
-    dca: `${homeHref}?tab=tradePlans#dca`,
     fundSwitch: `${homeHref}?tab=fundSwitch`,
     markets: `${homeHref}?tab=markets`,
     shares: `${homeHref}?tab=shares`,
@@ -56,7 +53,6 @@ export function createPageLinks({ inPagesDir = false } = {}) {
     adminRotator: `${homeHref}?tab=adminRotator`,
     adminHongli: `${homeHref}?tab=adminHongli`,
     adminRbac: `${homeHref}?tab=adminRbac`,
-    accumNew: `${homeHref}?tab=tradePlans#new`,
     accumEdit: homeHref,
     addLevel: homeHref,
     catalog: homeHref

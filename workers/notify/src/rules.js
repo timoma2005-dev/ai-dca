@@ -155,10 +155,9 @@ function normalizeHoldingAlerts(alerts = []) {
 
 export function compileNotifyRules(payload = {}) {
   const normalized = normalizeNotifyPayload(payload);
-  // 通知预设开关：plan / dca 的 notify.enabled 显式为 false 时不编译该规则。
-  // 默认（无 notify 字段）保持开启，兼容现有行为。
-  const enabledPlans = normalized.plans.filter((plan) => plan.notifyEnabled !== false);
-  const enabledDcaList = normalized.dcaList.filter((dca) => dca.notifyEnabled !== false);
+  // 2026-11-30 交易计划 / 定投下线：不再编译这两类提醒。
+  const enabledPlans = [];
+  const enabledDcaList = [];
   const planRules = enabledPlans.map((plan) => ({
     ruleId: `plan:${plan.id}`,
     type: 'plan-monitor',

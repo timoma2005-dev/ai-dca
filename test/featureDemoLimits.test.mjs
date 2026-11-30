@@ -28,7 +28,7 @@ class FakeStorage {
 const EXPECTED = {
   markets: 'time', adminAuction: 'time',
   adminRadar: 'count',
-  holdings: 'save', tradePlans: 'save', fundSwitch: 'save', notify: 'save', dataRepair: 'save',
+  holdings: 'save', fundSwitch: 'save', notify: 'save', dataRepair: 'save',
 };
 
 test('every demo feature declares a limit type; time ones run 3 minutes, others are untimed', () => {
@@ -42,7 +42,7 @@ test('every demo feature declares a limit type; time ones run 3 minutes, others 
   }
   assert.equal(demoLimitOf('adminRadar').visibleRows, 3);
   assert.equal(demoLimitOf('markets').visibleRows, Infinity);
-  assert.deepEqual(Object.keys(DEMO_FEATURES).filter((t) => DEMO_FEATURES[t].keeps).sort(), ['fundSwitch', 'holdings', 'markets', 'tradePlans']);
+  assert.deepEqual(Object.keys(DEMO_FEATURES).filter((t) => DEMO_FEATURES[t].keeps).sort(), ['fundSwitch', 'holdings', 'markets']);
 });
 
 test('quota: only time demos are counted per day; count / save demos are unlimited and never write the quota', () => {
@@ -63,7 +63,7 @@ test('quota: only time demos are counted per day; count / save demos are unlimit
 
 test('banner note per limit type', () => {
   assert.equal(demoBannerNote('holdings', { guest: true }), '演示数据，结束演示后删除；注册后可保留你新增的内容');
-  assert.equal(demoBannerNote('tradePlans', { guest: false }), '演示数据，结束演示后删除；升级后可保留你新增的内容');
+  assert.equal(demoBannerNote('fundSwitch', { guest: false }), '演示数据，结束演示后删除；升级后可保留你新增的内容');
   assert.equal(demoBannerNote('notify', { guest: true }), '演示数据，结束演示后删除');
   assert.equal(demoBannerNote('dataRepair', { guest: false }), '演示数据，结束演示后删除');
   assert.match(demoBannerNote('adminRadar', { guest: false, roleLabel: 'SVIP' }), /部分数据.*升级 SVIP/);

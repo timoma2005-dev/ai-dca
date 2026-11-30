@@ -20,7 +20,7 @@ Tail Worker 等）本仓库都没用。
 | Worker | 路由 | 作用 |
 | --- | --- | --- |
 | `ai-dca-markets` | `api.freebacktrack.tech/api/markets/*` | 行情、K 线、基金指标、AI 问答。 |
-| `ai-dca-notify` | `api.freebacktrack.tech/api/notify*` | 交易计划推送、持仓当日收益、场内切换信号。带 cron + KV (`NOTIFY_STATE`)。 |
+| `ai-dca-notify` | `api.freebacktrack.tech/api/notify*` | 行情价格提醒、持仓当日收益、场内切换信号。带 cron + KV (`NOTIFY_STATE`)。 |
 | `ai-dca-ocr-proxy` | `api.freebacktrack.tech/api/*` | 调用 Workers AI 视觉模型做 OCR；同时代理东方财富净值/行情接口。 |
 | `ai-dca-sync` | `api.freebacktrack.tech/api/sync/*` | 登录、同步、分析事件等云端同步 API。 |
 | `freebacktrack-apex-redirect` | `tools.freebacktrack.tech/*` | 将旧 tools 域名 302 到主站，并保留 path/query。 |

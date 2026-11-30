@@ -36,11 +36,9 @@ import { markMembershipSeen, membershipAutoReason } from '../app/membership.js';
 import { MembershipDialog } from '../components/membership/MembershipDialog.jsx';
 
 // 各主 tab 使用 React.lazy 按需加载，在 Vite 中会被拆成独立 chunk。
-// 定投、卖出、VIX、回测工具已并入 TradePlansExperience 作为二级视图。
 const FundSwitchExperience = lazy(() => import('./FundSwitchExperience.jsx').then((m) => ({ default: m.FundSwitchExperience })));
 const HoldingsExperience = lazy(() => import('./HoldingsExperience.jsx').then((m) => ({ default: m.HoldingsExperience })));
 const NotifyExperience = lazy(() => import('./NotifyExperience.jsx').then((m) => ({ default: m.NotifyExperience })));
-const TradePlansExperience = lazy(() => import('./TradePlansExperience.jsx').then((m) => ({ default: m.TradePlansExperience })));
 const MarketsExperience = lazy(() => import('./MarketsExperience.jsx').then((m) => ({ default: m.MarketsExperience })));
 const CnHomeExperience = lazy(() => import('./CnHomeExperience.jsx').then((m) => ({ default: m.CnHomeExperience })));
 const ArticlesExperience = lazy(() => import('./ArticlesExperience.jsx').then((m) => ({ default: m.ArticlesExperience })));
@@ -87,7 +85,6 @@ function resolveDefaultWorkspaceTab(fallbackTab = DEFAULT_WORKSPACE_TAB) {
 const WORKSPACE_TITLES = {
   home: '市场首页',
   articles: '文章',
-  tradePlans: '交易计划中心',
   fundSwitch: '基金切换收益分析',
   markets: '行情中心',
   shares: '份额新增',
@@ -103,7 +100,7 @@ const WORKSPACE_TITLES = {
 
 // 菜单图标、顺序、可见性与锁定状态来自服务端 RBAC 菜单（useRbac），这里只保留 tab → 组件映射（renderActivePanel）。
 
-const HASH_ROUTE_TABS = new Set(['tradePlans', 'holdings', 'adminRadar']);
+const HASH_ROUTE_TABS = new Set(['holdings', 'adminRadar']);
 const PRESERVED_QUERY_PARAMS_BY_TAB = {
   home: ['view', 'currency'],
   markets: ['view', 'symbol', 'compare', 'chartType', 'indicators', 'cnFundParam', 'chartRange', 'chartFrom', 'chartTo'],
@@ -149,7 +146,7 @@ function readTabFromLocation(fallbackTab = DEFAULT_WORKSPACE_TAB) {
   return currentTab ? normalizeWorkspaceTab(currentTab) : normalizeWorkspaceTab(fallbackTab);
 }
 
-// 如果 URL 带了 legacy ?tab=home / ?tab=dca，返回应该在 tradePlans 中选中的 hash（'#home' / '#dca'）；否则返回空字符串。
+// 如果 URL 带了 legacy ?tab=home / ?tab=dca，返回目标 tab 的 hash（'#home' / '#dca'）；否则返回空字符串。
 function readLegacyHashFromLocation() {
   if (typeof window === 'undefined') return '';
   const params = new URLSearchParams(window.location.search);
@@ -631,8 +628,7 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
     window.history.pushState({ tab: normalizedTab }, '', nextUrl);
     setActiveTab(normalizedTab);
     setActiveHash(window.location.hash || '');
-    // 合并后：侧边栏《新建建仓计划》通过 #new hash 跳进《交易计划》的新建子视图。
-    // 由于 TradePlansExperience 在 mount 时才读 hash，手动触发 hashchange 用于已 mount 的情况。
+    // 已 mount 的面板只在 mount 时读 hash，手动触发 hashchange。
     if (hash && alreadyActive) {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     }
@@ -785,8 +781,6 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
         );
       case 'articles':
         return <ArticlesExperience {...sharedProps} />;
-      case 'tradePlans':
-        return <TradePlansExperience {...sharedProps} />;
       case 'fundSwitch':
         return <FundSwitchExperience {...sharedProps} />;
       case 'markets':

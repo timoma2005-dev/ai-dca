@@ -1,8 +1,5 @@
 import { demoAccessToken } from './demo/demoMode.js';
 import { normalizeBarkDeviceKey } from './notifyParsers.js';
-import { readDcaList, readDcaState } from './dca.js';
-import { readPlanList } from './plan.js';
-import { readSellPlanList } from './sellPlans.js';
 import { readAccountAllocationSettings, buildAccountAllocationDigest } from './accountManager.js';
 import { readLedgerState } from './holdingsLedger.js';
 import { aggregateByCode, buildSoldLots, summarizePortfolio, summarizeSoldLots } from './holdingsLedgerCore.js';
@@ -399,34 +396,7 @@ function buildPositionDigest() {
 }
 
 export function buildNotifySyncPayload() {
-  const plans = readPlanList();
-  const dcaList = readDcaList();
-  const dca = dcaList.length ? readDcaState() : null;
-  // PR 1.5：worker 计算盈利% 需要当前价。从 positionSnapshot.prices 拿（用户在 PositionManager / Holdings 页上刷价后写入）。
-  let snapshotPrices = {};
-  try {
-    const snap = JSON.parse(window.localStorage.getItem('aiDcaPositionSnapshot') || 'null');
-    if (snap && typeof snap === 'object' && snap.prices && typeof snap.prices === 'object') {
-      snapshotPrices = snap.prices;
-    }
-  } catch { /* ignore */ }
-  // PR 1.5：sell_layer 规则 — 上传已保存的卖出计划列表，让 worker 能生成”盈利 X% → 卖 Y%”提醒。
-  // 只传一个精简快照，并附带 currentPrice 供 worker 计算盈利%。
-  const sellPlans = readSellPlanList().map((plan) => {
-    const sym = String(plan.symbol || '').trim().toUpperCase();
-    const px = Number(snapshotPrices[sym]);
-    return {
-      id: plan.id,
-      name: plan.name,
-      symbol: plan.symbol,
-      holdingCost: plan.holdingCost,
-      holdingShares: plan.holdingShares,
-      gainTriggers: plan.gainTriggers,
-      sellRatios: plan.sellRatios,
-      currentPrice: Number.isFinite(px) && px > 0 ? px : null,
-      updatedAt: plan.updatedAt
-    };
-  });
+  // 2026-11-30 交易计划 / 定投 / 卖出计划下线：不再上传这几类规则。
   const positionDigest = buildPositionDigest();
   const vixDigest = buildVixDigest();
 
@@ -434,10 +404,10 @@ export function buildNotifySyncPayload() {
   const holdingAlerts = readHoldingAlerts().filter(rule => rule.enabled);
 
   return {
-    plans,
-    dca,
-    dcaList,
-    sellPlans,
+    plans: [],
+    dca: null,
+    dcaList: [],
+    sellPlans: [],
     positionDigest,
     vix: vixDigest,
     marketAlerts,

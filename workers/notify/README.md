@@ -1,6 +1,6 @@
 # 通知 Worker
 
-这个 Worker 负责把前端保存的交易计划同步到后台，并按周期检查是否需要发送提醒。
+这个 Worker 负责把前端保存的提醒规则（行情价格、持仓收益、切换信号）同步到后台，并按周期检查是否需要发送提醒。交易计划 / 定投提醒已于 2026-11-30 停发。
 
 ## 已实现
 
@@ -21,7 +21,7 @@
 - `POST /api/wechat/login`
 - `GET /api/wechat/notification-prefs`
 - `POST /api/wechat/notification-prefs`
-- cron 定时检查价格提醒和定投提醒
+- cron 定时检查价格提醒和持仓提醒
   Worker 内部按北京时间 `Asia/Shanghai` 判断日期；Cloudflare cron 触发本身使用 UTC，因此 `wrangler.toml` 里的 cron 表达式已经换算到北京时间工作日。
 
 ## 环境变量
