@@ -9,13 +9,11 @@ export const ADMIN_TAB_ORDER = ['adminRadar', 'adminAuction', 'adminRotator', 'a
 
 export const PRIMARY_TAB_META = {
   home: { label: '首页', hrefKey: 'home' },
-  strategy: { label: '策略指南', hrefKey: 'strategy' },
   tradePlans: { label: '交易计划', hrefKey: 'tradePlans' },
   fundSwitch: { label: '基金切换', hrefKey: 'fundSwitch' },
   markets: { label: '行情中心', hrefKey: 'markets' },
   shares: { label: '份额新增', hrefKey: 'shares' },
   holdings: { label: '持仓总览', hrefKey: 'holdings' },
-  newPlan: { label: '新建计划', hrefKey: 'newPlan' },
   notify: { label: '通知管理', hrefKey: 'notify' },
   articles: { label: '文章', hrefKey: 'articles' },
   dataRepair: { label: '数据修复', hrefKey: 'dataRepair' },
@@ -43,7 +41,6 @@ export function createPageLinks({ inPagesDir = false } = {}) {
   const homeHref = inPagesDir ? '../home.html' : './home.html';
   return {
     home: homeHref,
-    strategy: `${homeHref}?tab=strategy`,
     tradePlans: `${homeHref}?tab=tradePlans`,
     tradePlansHome: `${homeHref}?tab=tradePlans#home`,
     dca: `${homeHref}?tab=tradePlans#dca`,
@@ -51,7 +48,6 @@ export function createPageLinks({ inPagesDir = false } = {}) {
     markets: `${homeHref}?tab=markets`,
     shares: `${homeHref}?tab=shares`,
     holdings: `${homeHref}?tab=holdings`,
-    newPlan: `${homeHref}?tab=newPlan`,
     notify: `${homeHref}?tab=notify`,
     articles: `${homeHref}?tab=articles`,
     dataRepair: `${homeHref}?tab=dataRepair`,

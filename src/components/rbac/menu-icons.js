@@ -32,7 +32,6 @@ const ICONS_BY_KEY = {
   fundSwitch: Shuffle,
   notify: Bell,
   articles: BookOpen,
-  strategy: BookOpen,
   dataRepair: Wrench,
   adminRadar: Radar,
   adminAuction: Gavel,
