@@ -193,7 +193,7 @@ export function AccountDataMigrationModal() {
     }
   }
 
-  async function useSourceSite() {
+  async function continueOnSourceSite() {
     if (busy) return;
     setPhase('saving');
     setError('');
@@ -397,7 +397,7 @@ export function AccountDataMigrationModal() {
               <footer className="flex flex-none flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-4">
                 <div className="text-[11px] leading-5 text-slate-400">{pending ? '请选择迁移、清空，或切回源站。' : '此提醒仅在当前账号首次显示。'}</div>
                 {mode === 'source' ? (
-                  <button type="button" className="flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-700 px-5 text-sm font-bold text-white disabled:opacity-50" onClick={() => void useSourceSite()} disabled={busy}>
+                  <button type="button" className="flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-700 px-5 text-sm font-bold text-white disabled:opacity-50" onClick={() => void continueOnSourceSite()} disabled={busy}>
                     {phase === 'saving' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
                     {phase === 'saving' ? '正在保存…' : '切换到 freebacktrack.tech'}
                   </button>
