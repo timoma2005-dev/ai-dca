@@ -264,6 +264,18 @@ test('unset users send only an anonymous page_view with a daily-rotating visitor
   assert.ok(body.events.every((e) => e.meta.anonymous === true));
 });
 
+test('unset users report user_register anonymously without account info', () => {
+  installBrowserMock({ optIn: null });
+  const event = trackAnalyticsEvent('user_register', { username: 'alice', invite: true, trigger: 'notify_channel' });
+  assert.equal(event.type, 'user_register');
+  assert.match(event.visitorId, /^anon:/);
+  assert.equal(event.userId, '');
+  assert.equal(event.username, '');
+  assert.deepEqual(event.meta, { invite: true, trigger: 'notify_channel', anonymous: true });
+  installBrowserMock({ optIn: '1' });
+  assert.equal(trackAnalyticsEvent('user_register', { username: 'alice' }), null);
+});
+
 test('explicit opt-out and DNT send nothing, not even anonymous page views', () => {
   installBrowserMock({ optIn: '1' });
   assert.equal(getAnalyticsMode(), 'off');

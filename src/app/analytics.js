@@ -209,7 +209,10 @@ function getAnonymousDailyVisitorId(date) {
   return id;
 }
 
-function trackAnonymousPageView(meta = {}) {
+// 未开启详细统计时，只有这些事件以匿名形式（无账号信息、按天轮换的访客标识）上报，用于计数。
+const ANONYMOUS_EVENT_TYPES = new Set(['user_register']);
+
+function trackAnonymousEvent(type, meta = {}) {
   const now = new Date();
   const date = now.toISOString().slice(0, 10);
   const visitorId = getAnonymousDailyVisitorId(date);
@@ -219,7 +222,7 @@ function trackAnonymousPageView(meta = {}) {
   const nav = window.navigator || {};
   const event = {
     id: randomId('event'),
-    type: 'page_view',
+    type,
     createdAt: now.toISOString(),
     date,
     visitorId,
@@ -229,16 +232,28 @@ function trackAnonymousPageView(meta = {}) {
     path: window.location.pathname,
     referrer,
     userAgent: coarseUserAgent(nav.userAgent || ''),
-    meta: {
-      tab: String(meta.tab || '').slice(0, 40),
-      feature: 'navigation',
-      action: 'page_view',
-      anonymous: true,
-      ...(meta.utm ? { utm: meta.utm } : {})
-    }
+    meta: { ...meta, anonymous: true }
   };
   enqueuePendingEvent(event);
   return event;
+}
+
+function trackAnonymousPageView(meta = {}) {
+  return trackAnonymousEvent('page_view', {
+    tab: String(meta.tab || '').slice(0, 40),
+    feature: 'navigation',
+    action: 'page_view',
+    ...(meta.utm ? { utm: meta.utm } : {})
+  });
+}
+
+function anonymousEventMeta(meta = {}) {
+  const utm = readUtmAttribution();
+  return {
+    ...(meta.invite !== undefined ? { invite: Boolean(meta.invite) } : {}),
+    ...(meta.trigger ? { trigger: String(meta.trigger).slice(0, 60) } : {}),
+    ...(utm ? { utm } : {})
+  };
 }
 
 function coarseUserAgent(ua = '') {
@@ -553,7 +568,11 @@ export function canAccessAdminAuction(session = readAnalyticsSession()) {
 
 export function trackAnalyticsEvent(type, meta = {}) {
   if (!type || typeof window === 'undefined') return null;
-  if (isAnalyticsCollectionDisabled()) return null;
+  if (isAnalyticsCollectionDisabled()) {
+    return ANONYMOUS_EVENT_TYPES.has(String(type)) && getAnalyticsMode() === 'anonymous'
+      ? trackAnonymousEvent(String(type), anonymousEventMeta(meta))
+      : null;
+  }
   const session = readAnalyticsSession();
   const safeMeta = sanitizeMeta(meta);
   const nav = window.navigator || {};

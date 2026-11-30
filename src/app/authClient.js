@@ -221,12 +221,13 @@ export async function registerCloudAccount({ username, password, inviteCode = ''
   if (String(password || '').length < 8) throw new Error('登录密码至少 8 位');
   if (!String(email || '').trim()) throw new Error('请填写邮箱');
   if (!/^\d{6}$/.test(String(emailCode || '').trim())) throw new Error('请输入 6 位邮箱验证码');
+  const usedInviteCode = normalizeInviteCode(inviteCode) || pendingInviteCode() || '';
   const data = await requestSync('/auth/register', {
     method: 'POST',
     body: JSON.stringify({
       username: normalized,
       passwordHash: await passwordHash(normalized, password),
-      inviteCode: normalizeInviteCode(inviteCode) || pendingInviteCode() || undefined,
+      inviteCode: usedInviteCode || undefined,
       email: String(email || '').trim(),
       emailCode: String(emailCode || '').trim()
     })
@@ -238,8 +239,8 @@ export async function registerCloudAccount({ username, password, inviteCode = ''
   applyRbacPayload(data, { session });
   // 认证已成功：迁移检查与首次同步走后台单一协调入口，不阻塞注册结果。
   schedulePostAuthSync(session || loadCloudSession(), 'register', password);
-  trackAnalyticsEvent('user_register', { username: normalized });
   const conversionPrompt = consumeAcceptedConversionPrompt();
+  trackAnalyticsEvent('user_register', { username: normalized, invite: Boolean(usedInviteCode), trigger: conversionPrompt?.trigger || '' });
   if (conversionPrompt?.trigger) {
     trackFeatureEvent('conversion', 'register_success', {
       trigger: conversionPrompt.trigger,
