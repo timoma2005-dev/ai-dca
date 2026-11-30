@@ -6,6 +6,7 @@ import {
   isAnalyticsCollectionDisabled,
   setAnalyticsOptOut,
   trackAnalyticsEvent,
+  trackFeatureEvent,
   trackPageView,
   getAnalyticsMode
 } from '../src/app/analytics.js';
@@ -274,6 +275,15 @@ test('unset users report user_register anonymously without account info', () => 
   assert.deepEqual(event.meta, { invite: true, trigger: 'notify_channel', anonymous: true });
   installBrowserMock({ optIn: '1' });
   assert.equal(trackAnalyticsEvent('user_register', { username: 'alice' }), null);
+});
+
+test('unset users report funnel feature events anonymously and drop unlisted meta', () => {
+  installBrowserMock({ optIn: null });
+  const event = trackFeatureEvent('site_move', 'arrive', { auto: 'click', opener: true, email: 'a@b.c' });
+  assert.equal(event.type, 'site_move_arrive');
+  assert.equal(event.username, '');
+  assert.deepEqual(event.meta, { feature: 'site_move', action: 'arrive', auto: 'click', opener: true, anonymous: true });
+  assert.equal(trackFeatureEvent('holdings', 'save', {}), null);
 });
 
 test('explicit opt-out and DNT send nothing, not even anonymous page views', () => {

@@ -209,8 +209,21 @@ function getAnonymousDailyVisitorId(date) {
   return id;
 }
 
-// 未开启详细统计时，只有这些事件以匿名形式（无账号信息、按天轮换的访客标识）上报，用于计数。
-const ANONYMOUS_EVENT_TYPES = new Set(['user_register']);
+// 未开启详细统计时，只有这些漏斗事件以匿名形式（无账号信息、按天轮换的访客标识）上报，用于计数。
+const ANONYMOUS_EVENT_TYPES = new Set([
+  'user_register', 'user_login',
+  'site_move_arrive', 'site_move_import', 'site_move_import_skipped',
+  'invite_landing_view', 'invite_landing_register', 'invite_copy_link', 'invite_open_detail',
+  'conversion_prompt_view', 'conversion_prompt_click', 'conversion_prompt_dismiss',
+  'conversion_register_success', 'conversion_login_success',
+  'onboarding_flow_start', 'onboarding_flow_end', 'onboarding_task_click', 'onboarding_task_locked',
+  'onboarding_target_missing', 'onboarding_target_locked'
+]);
+// 匿名事件只保留这些字段的原始值（字符串截断），其余（用户名、自由文本等）一律丢弃。
+const ANONYMOUS_META_KEYS = [
+  'feature', 'action', 'invite', 'trigger', 'auto', 'opener', 'imported', 'skipped', 'reason',
+  'tab', 'flowId', 'stepId', 'stepIndex', 'taskId', 'flow', 'step', 'task', 'status', 'ok'
+];
 
 function trackAnonymousEvent(type, meta = {}) {
   const now = new Date();
@@ -248,12 +261,14 @@ function trackAnonymousPageView(meta = {}) {
 }
 
 function anonymousEventMeta(meta = {}) {
+  const out = {};
+  for (const key of ANONYMOUS_META_KEYS) {
+    const value = meta?.[key];
+    if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) out[key] = value;
+    else if (typeof value === 'string' && value) out[key] = value.slice(0, 60);
+  }
   const utm = readUtmAttribution();
-  return {
-    ...(meta.invite !== undefined ? { invite: Boolean(meta.invite) } : {}),
-    ...(meta.trigger ? { trigger: String(meta.trigger).slice(0, 60) } : {}),
-    ...(utm ? { utm } : {})
-  };
+  return utm ? { ...out, utm } : out;
 }
 
 function coarseUserAgent(ua = '') {
