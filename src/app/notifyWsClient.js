@@ -148,7 +148,7 @@ export function startNotifyRealtime({
   }
 
   // ── 降级为轮询 ────────────────────────────────────────────────
-  function fallbackToPoll() {
+  function fallbackToPoll(nextStatus = 'fallback') {
     stopPoller();
     cleanupWs();
     cleanupTimers();
@@ -157,7 +157,7 @@ export function startNotifyRealtime({
       return;
     }
 
-    setStatus('fallback');
+    setStatus(nextStatus);
     pollerStop = startFallbackPoller({ debug });
   }
 
@@ -456,6 +456,11 @@ export function startNotifyRealtime({
       }
 
       const data = await res.json();
+      if (data?.ok && data?.mode === 'poll') {
+        logLifecycleInfo('[notifyWs] server uses polling');
+        fallbackToPoll('polling');
+        return;
+      }
       if (!data?.ok || !data?.deviceInstallationId || !data?.token) {
         logLifecycleWarn('[notifyWs] register invalid response:', data);
         fallbackToPoll();

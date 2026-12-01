@@ -236,3 +236,25 @@ test('startNotifyRealtime: notify capability is registered only when PC notifica
 
   client.disconnect();
 });
+
+test('startNotifyRealtime: CN poll-mode register goes straight to polling without opening a WebSocket', async (t) => {
+  const originals = [globalThis.window, globalThis.navigator, globalThis.location, globalThis.document, globalThis.CustomEvent, globalThis.fetch, globalThis.WebSocket];
+  installBrowserShims({ pcEnabled: true, notificationPermission: 'granted' });
+  globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes('/api/notify/ws/register')
+    ? { ok: true, mode: 'poll', pollIntervalMs: 30000 } : { ok: true, events: [] }), { headers: { 'content-type': 'application/json' } });
+  const FakeWebSocket = installFakeWebSocket();
+  t.after(() => {
+    const [w, n, l, d, ce, f, ws] = originals;
+    globalThis.window = w;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: n });
+    globalThis.location = l; globalThis.document = d; globalThis.CustomEvent = ce; globalThis.fetch = f; globalThis.WebSocket = ws;
+  });
+
+  const { startNotifyRealtime } = await freshImport();
+  const client = startNotifyRealtime({ clientId: 'web:test-client', clientSecret: 'client-secret' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.equal(client.getStatus(), 'polling');
+  assert.equal(FakeWebSocket.instances.length, 0);
+  client.disconnect();
+});

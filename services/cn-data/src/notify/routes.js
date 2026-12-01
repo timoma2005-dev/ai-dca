@@ -573,6 +573,14 @@ export async function handleNotifyRoute(db, method, url, body, headers) {
   const path = url.pathname;
   const publicResult = phase4PublicRoute(path, method);
   if (publicResult) return publicResult;
+  // CN 没有 WsHub：PC 浏览器通知改为前台轮询 /api/notify/events，告诉客户端直接用轮询，不再重试 WS。
+  if (path === '/api/notify/ws/register' || path === '/api/notify/ws/unregister') {
+    if (method !== 'POST') return { status: 405, body: { message: 'Method not allowed' }, headers: baseHeaders };
+    try {
+      resolveAccount(url, body, headers);
+      return ok(path.endsWith('/register') ? { ok: true, mode: 'poll', pollIntervalMs: 30000 } : { ok: true });
+    } catch (error) { return fail(error); }
+  }
   if (path === '/api/notify/settings' || path === '/api/notify/sync') {
     if (method !== 'POST') return { status: 405, body: { message: 'Method not allowed' }, headers: baseHeaders };
     try {

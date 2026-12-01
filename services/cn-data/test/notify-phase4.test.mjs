@@ -240,3 +240,13 @@ test('settings backfills an aggregate resource and preserves unrelated email con
   assert.ok(channel.revision > 1);
   assert.deepEqual(outboxStats(db), { pending: 0, processing: 0, dead: 0 });
 });
+
+test('ws register/unregister tell CN clients to poll and require a session', async (t) => {
+  setupAuth(t);
+  const { request } = await app(t);
+  assert.deepEqual(await request('/api/notify/ws/register', 'POST', { clientId: 'web:x' }),
+    { status: 200, body: { ok: true, mode: 'poll', pollIntervalMs: 30000 } });
+  assert.deepEqual(await request('/api/notify/ws/unregister', 'POST', {}), { status: 200, body: { ok: true } });
+  assert.equal((await request('/api/notify/ws/register', 'POST', {}, null)).status, 401);
+  assert.equal((await request('/api/notify/ws/register', 'GET', undefined, null)).status, 405);
+});
