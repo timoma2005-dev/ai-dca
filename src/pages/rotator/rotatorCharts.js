@@ -15,6 +15,23 @@ export function basePrice(row) {
   return iopv * (1 + base / 1e4);
 }
 
+// 今天涨跌（%）：后端给的 chg_pct，没有就用现价/昨收自己算
+export function chgPct(row) {
+  const v = row?.chg_pct;
+  if (v !== null && v !== undefined && Number.isFinite(Number(v))) return Number(v);
+  const px = Number(row?.price);
+  const prev = Number(row?.prev_close);
+  return px > 0 && prev > 0 ? Math.round((px / prev - 1) * 10000) / 100 : null;
+}
+
+// 没有偏离时（盘前、10:30 基准还没出来、进程没跑）只列现价和涨跌，按涨跌从低到高
+export function quoteRows(quotes) {
+  return (quotes || [])
+    .filter((q) => q && Number(q.price) > 0)
+    .map((q) => ({ code: q.code, name: shortName(q.name, q.code), price: Number(q.price), chg: chgPct(q), time: q.quote_time || '' }))
+    .sort((a, b) => (a.chg ?? Infinity) - (b.chg ?? Infinity));
+}
+
 export function deviationBars(rows) {
   const list = (rows || []).filter((r) => r && Number.isFinite(Number(r.dev_bps)) && r.dev_bps !== null);
   const maxAbs = list.reduce((m, r) => Math.max(m, Math.abs(Number(r.dev_bps))), 0) || 1;
@@ -25,6 +42,7 @@ export function deviationBars(rows) {
       price: r.price,
       basePx: basePrice(r),
       dev: Number(r.dev_bps),
+      chg: chgPct(r),
       ratio: Math.abs(Number(r.dev_bps)) / maxAbs
     }))
     .sort((a, b) => a.dev - b.dev);

@@ -1,10 +1,14 @@
 import { useEffect } from 'react';
-import { deviationBars, emptyHint, inLunch, shanghaiDay } from './rotatorCharts.js';
+import { deviationBars, emptyHint, inLunch, quoteRows, shanghaiDay } from './rotatorCharts.js';
 
 const LAST_KEY = 'aidca.rotator.lastbars.v1';
 function loadLast() { try { return JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { return null; } }
 
 const pct = (bps, d = 2) => `${bps > 0 ? '+' : bps < 0 ? '−' : ''}${Math.abs(bps / 100).toFixed(d)}%`;
+const chgText = (v) => (v === null || v === undefined ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`);
+// A 股习惯：涨红跌绿
+const chgCls = (v) => (v > 0 ? 'text-red-600 dark:text-red-400' : v < 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground');
+const GRID = 'grid-cols-[3.5rem_3rem_3.25rem_1fr_1fr] sm:grid-cols-[4.5rem_3.5rem_4rem_1fr_1fr]';
 const px3 = (v) => (Number.isFinite(Number(v)) && v !== null ? Number(v).toFixed(3) : '—');
 
 function Summary({ bars, holding, cheapest, gap, enter }) {
@@ -40,10 +44,12 @@ export default function DeviationBars(props) {
   return <Bars {...use} lunch={lunch} />;
 }
 
-function Bars({ rows, holding, cheapest, gap, enter, at, lunch }) {
+function Bars({ rows, quotes, holding, cheapest, gap, enter, at, lunch }) {
   const bars = deviationBars(rows);
   if (!bars.length) {
     const [title, sub] = emptyHint();
+    const qs = quoteRows(quotes);
+    if (qs.length) return <QuoteList rows={qs} holding={holding} title={title} />;
     return (
       <div className="rounded-xl border border-dashed border-border bg-card px-4 py-10 text-center">
         <div className="text-base font-medium">{title}</div>
@@ -60,9 +66,10 @@ function Bars({ rows, holding, cheapest, gap, enter, at, lunch }) {
       <div className="mt-1 text-xs text-muted-foreground">
         每只只和自己今天的基准溢价比
       </div>
-      <div className="mt-3 grid grid-cols-[3.75rem_3.25rem_1fr_1fr] whitespace-nowrap px-1 text-[11px] font-medium sm:grid-cols-[4.5rem_3.5rem_1fr_1fr] sm:text-xs">
+      <div className={`mt-3 grid ${GRID} whitespace-nowrap px-1 text-[11px] font-medium sm:text-xs`}>
         <div className="text-muted-foreground">基金</div>
         <div className="text-muted-foreground">现价</div>
+        <div className="text-muted-foreground">涨跌</div>
         <div className="pr-1 text-right text-sky-700">← 便宜</div>
         <div className="pl-1 text-orange-700">贵 →</div>
       </div>
@@ -70,15 +77,16 @@ function Bars({ rows, holding, cheapest, gap, enter, at, lunch }) {
         {bars.map((b) => {
           const held = b.code === holding;
           const cheap = b.code === cheapest;
-          const w = `${Math.max(b.ratio * 72, 2)}%`;
+          const w = `${Math.max(b.ratio * 62, 2)}%`;
           return (
             <div
               key={b.code}
-              className={`grid grid-cols-[3.75rem_3.25rem_1fr_1fr] items-center whitespace-nowrap sm:grid-cols-[4.5rem_3.5rem_1fr_1fr] rounded px-1 py-0.5 ${cheap ? 'bg-amber-100/70 dark:bg-amber-500/15' : held ? 'bg-sky-100/70 dark:bg-sky-500/15' : ''}`}
+              className={`grid ${GRID} items-center whitespace-nowrap rounded px-1 py-0.5 ${cheap ? 'bg-amber-100/70 dark:bg-amber-500/15' : held ? 'bg-sky-100/70 dark:bg-sky-500/15' : ''}`}
               title={`${b.code} 现价 ${px3(b.price)} · 基准 ${px3(b.basePx)}`}
             >
               <div className={`truncate ${cheap || held ? 'font-semibold' : ''}`}>{b.name}</div>
               <div className="text-xs text-muted-foreground">{px3(b.price)}</div>
+              <div className={`text-xs ${chgCls(b.chg)}`}>{chgText(b.chg)}</div>
               <div className="flex items-center justify-end gap-1 border-r border-foreground/70 pr-0.5">
                 {b.dev < 0 ? (
                   <>
@@ -101,6 +109,32 @@ function Bars({ rows, holding, cheapest, gap, enter, at, lunch }) {
       </div>
       <div className="mt-3 rounded-lg bg-amber-100/60 px-3 py-2 text-sm leading-6 tabular-nums dark:bg-amber-500/10">
         <Summary bars={bars} holding={holding} cheapest={cheapest} gap={gap} enter={enter} />
+      </div>
+    </div>
+  );
+}
+
+// 还没有偏离（盘前、10:30 基准没出来、轮动没跑）：照样列现价和今天涨跌
+function QuoteList({ rows, holding, title }) {
+  const t = rows.find((r) => r.time)?.time;
+  return (
+    <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
+      <div className="text-sm font-medium">
+        <span className="mr-1 rounded bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">{title} · 偏离稍后出</span>
+        <span className="tabular-nums">{t || '—'}</span> 各只今天涨跌
+      </div>
+      <div className="mt-1 text-xs text-muted-foreground">偏离要等 10:30 基准算出来；先看涨跌，每 5 秒刷新</div>
+      <div className="mt-3 grid grid-cols-[1fr_4rem_4.5rem] whitespace-nowrap px-1 text-[11px] font-medium text-muted-foreground sm:text-xs">
+        <div>基金</div><div className="text-right">现价</div><div className="text-right">涨跌</div>
+      </div>
+      <div className="mt-1 space-y-0.5 text-sm tabular-nums">
+        {rows.map((r) => (
+          <div key={r.code} className={`grid grid-cols-[1fr_4rem_4.5rem] items-center whitespace-nowrap rounded px-1 py-0.5 ${r.code === holding ? 'bg-sky-100/70 dark:bg-sky-500/15' : ''}`} title={r.code}>
+            <div className={`truncate ${r.code === holding ? 'font-semibold' : ''}`}>{r.name}{r.code === holding ? <span className="ml-1 text-xs font-semibold">← 我拿着</span> : null}</div>
+            <div className="text-right text-xs text-muted-foreground">{px3(r.price)}</div>
+            <div className={`text-right text-xs font-medium ${chgCls(r.chg)}`}>{chgText(r.chg)}</div>
+          </div>
+        ))}
       </div>
     </div>
   );

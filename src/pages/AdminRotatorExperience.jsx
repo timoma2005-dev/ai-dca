@@ -132,7 +132,7 @@ export default function AdminRotatorExperience() {
 
       {tab === 'pnl'
         ? <SwitchPnlCard pool={poolRows} holding={holding} commBps={st?.params?.comm_bps ?? 0.5} />
-        : <DeviationBars rows={rows} holding={holding} cheapest={st?.cheapest} gap={gap} enter={enter} at={clock(st?.updated_at)} />}
+        : <DeviationBars rows={rows} quotes={data?.quotes} holding={holding} cheapest={st?.cheapest} gap={gap} enter={enter} at={clock(st?.updated_at)} />}
 
       {tab === 'live' ? <CloseAdvice close={data?.close} rows={rows} holding={holding} cheapest={st?.cheapest} gap={gap} /> : null}
     </div>

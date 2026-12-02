@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  basePrice, closeAdvice, defaultBuyShares, deviationBars, minuteLabel, priceAt, rotationPortfolio, shanghaiTs, shortName, switchPnlSeries, tradingMinute
+  basePrice, chgPct, closeAdvice, defaultBuyShares, deviationBars, minuteLabel, priceAt, quoteRows, rotationPortfolio, shanghaiTs, shortName, switchPnlSeries, tradingMinute
 } from '../src/pages/rotator/rotatorCharts.js';
 
 test('shortName strips index/ETF words', () => {
@@ -180,4 +180,20 @@ test('closeAdvice falls back to a live estimate before 14:56', () => {
   assert.equal(est.action, 'switch');
   assert.equal(closeAdvice({ holding: '159659', cheapest: '159632', gap: 14.9 }).action, 'hold');
   assert.equal(closeAdvice({ holding: '159632', cheapest: '159632', gap: 0 }).action, 'hold');
+});
+
+test('chgPct prefers backend value, falls back to price/prev_close', () => {
+  assert.equal(chgPct({ chg_pct: -0.6 }), -0.6);
+  assert.equal(chgPct({ price: 2.316, prev_close: 2.308 }), 0.35);
+  assert.equal(chgPct({ price: 2.3 }), null);
+});
+
+test('quoteRows drops halted and sorts by change ascending', () => {
+  const rows = quoteRows([
+    { code: 'a', name: '纳指ETF广发', price: 1.588, prev_close: 1.587 },
+    { code: 'b', name: '国泰', price: 2.163, chg_pct: -0.6 },
+    { code: 'c', name: 'x', price: 0 }
+  ]);
+  assert.deepEqual(rows.map((r) => r.code), ['b', 'a']);
+  assert.equal(rows[1].name, '广发');
 });
