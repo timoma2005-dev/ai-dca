@@ -74,7 +74,7 @@ test('rotationPortfolio: two switches vs holding the start fund', () => {
 
 test('rotationPortfolio: rejects buying the fund already held', () => {
   const r = rotationPortfolio({ seriesByCode: { A: [[1, 1]] }, startCode: 'A', startShares: 100, switches: [{ ts: 1, buyCode: 'A' }] });
-  assert.match(r.error, /不能和当前持仓相同/);
+  assert.match(r.error, /不能和卖出的相同/);
 });
 
 test('priceAt forward-fills and tolerates a slightly early time', () => {
@@ -125,7 +125,36 @@ test('planImport: timed fills are merged and paired in order', async () => {
   const r = planImport({ rows, pool, seriesByCode });
   assert.equal(r.day, '2026-11-26');
   assert.equal(r.startShares, 2000);
-  assert.deepEqual(r.switches, [{ time: '10:31:05', est: false, buyCode: 'B', sellPx: 1.5, buyPx: 2.0, buyShares: 1500 }]);
+  assert.deepEqual(r.switches, [{ time: '10:31:05', est: false, after: false, sellCode: 'A', sellShares: 2000, buyCode: 'B', sellPx: 1.5, buyPx: 2.0, buyShares: 1500 }]);
+});
+
+test('planImport: buy-before-sell fills, after-hours chunks and a non-pool fund', async () => {
+  const { planImport } = await import('../src/pages/rotator/tradeImport.js');
+  const t = (hm) => shanghaiTs('2026-12-01', hm);
+  const seriesByCode = { A: [[t('09:30'), 2.029], [t('15:00'), 2.029]], B: [[t('09:30'), 2.303], [t('14:59'), 2.303], [t('15:00'), 2.308]] };
+  const pool = [{ code: 'A', name: 'A' }, { code: 'B', name: 'B' }];
+  const row = (tm, code, type, price, shares) => ({ date: `2026-12-01 ${tm}`, code, type, price, shares, amount: price * shares });
+  const rows = [
+    row('15:21:33', '纳指100', '买入', 2.308, 6100),
+    row('15:11:04', '纳指基金', '卖出', 2.029, 6900),
+    row('14:41:59', '标普ETF', '买入', 1.911, 2600),
+    row('14:41:51', '纳指100', '买入', 2.303, 35000),
+    row('14:38:33', '纳指100', '买入', 2.303, 4400),
+    row('14:38:25', '纳指基金', '卖出', 2.029, 87400),
+    row('14:38:24', '纳指100', '买入', 2.303, 25500),
+    row('14:38:05', '纳指100', '买入', 2.303, 12100)
+  ];
+  const r = planImport({ rows, pool, seriesByCode });
+  assert.equal(r.startCode, 'A');
+  assert.equal(r.startShares, 94300);
+  assert.equal(r.switches.length, 2);
+  assert.deepEqual(r.switches.map((s) => [s.sellCode, s.sellShares, s.buyCode, s.buyShares, s.after]), [['A', 87400, 'B', 77000, false], ['A', 6900, 'B', 6100, true]]);
+  assert.ok(r.warnings.some((w) => w.includes('标普ETF')));
+  const p = rotationPortfolio({ seriesByCode, startCode: r.startCode, startShares: r.startShares, switches: r.switches.map((s) => ({ ...s, ts: t(s.time) })) });
+  assert.deepEqual(p.endHold, { B: 83100 });
+  assert.equal(p.legs[1].partial, false);
+  assert.equal(p.legs[0].partial, true);
+  assert.equal(p.last.ts, t('15:11:04'));
 });
 
 test('emptyHint: market-closed messages by Shanghai time', async () => {

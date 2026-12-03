@@ -89,8 +89,8 @@ export default function ImportPanel({ day, pool, onApply }) {
                   <div key={i} className="flex gap-2 py-1.5">
                     <span>{CIRCLED[i] || i + 1}</span>
                     <span className="w-14 shrink-0 text-muted-foreground">{s.est ? '约 ' : ''}{s.time.slice(0, 5)}</span>
-                    <span className="min-w-0 flex-1">{nameOf(i ? plan.switches[i - 1].buyCode : plan.startCode)} → {nameOf(s.buyCode)}
-                      <span className="block text-muted-foreground">卖 {s.sellPx.toFixed(3)} · 买 {s.buyPx.toFixed(3)} × {s.buyShares.toLocaleString('zh-CN')}</span>
+                    <span className="min-w-0 flex-1">{nameOf(s.sellCode || (i ? plan.switches[i - 1].buyCode : plan.startCode))} → {nameOf(s.buyCode)}{s.after ? <span className="ml-1 rounded bg-muted px-1 text-[10px] text-muted-foreground">盘后</span> : null}
+                      <span className="block text-muted-foreground">卖 {s.sellPx.toFixed(3)} × {Number(s.sellShares || 0).toLocaleString('zh-CN')} · 买 {s.buyPx.toFixed(3)} × {s.buyShares.toLocaleString('zh-CN')}</span>
                     </span>
                   </div>
                 ))}

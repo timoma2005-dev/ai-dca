@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts';
 import { Pencil, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button.jsx';
-import { getSeries } from './rotatorApi.js';
+import { getSeries, getSwitchDays, putSwitchDay } from './rotatorApi.js';
 import ImportPanel from './ImportPanel.jsx';
 import { minuteLabel, priceAt, rotationPortfolio, shanghaiTs, shortName } from './rotatorCharts.js';
 
-// 换车收益：按天记录「起始持仓 + 依次换车」（成交价自己填，只存本机 localStorage），
+// 换车收益：按天记录「起始持仓 + 依次换车」（成交价自己填；本机 localStorage + 账户里各存一份，换设备也能看），
 // 用当天 5 秒价格算「我（换了 N 次）」和「一直拿起始那只」各赚多少，以及每一次换车单独比不换多赚多少。
 const STORE_KEY = 'aidca.rotator.days.v2';
 const OLD_KEY = 'aidca.rotator.switches.v1';
@@ -176,7 +176,7 @@ function SwitchForm({ draft, setDraft, fromCode, pool, nameOf, marketSell, marke
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   return (
     <div className="rounded-lg border border-primary/40 bg-primary/5 p-3">
-      <div className="mb-2 text-xs text-muted-foreground">卖出全部 <span className="font-medium text-foreground">{nameOf(fromCode) || '—'}</span>，换成：</div>
+      <div className="mb-2 text-xs text-muted-foreground">卖出 <span className="font-medium text-foreground">{nameOf(fromCode) || '—'}</span>，换成：</div>
       <div className="grid grid-cols-2 gap-2">
         <Field label="时间"><input type="time" step="1" className={inputCls} value={draft.time} onChange={set('time')} /></Field>
         <Field label="换成">
@@ -187,9 +187,10 @@ function SwitchForm({ draft, setDraft, fromCode, pool, nameOf, marketSell, marke
         </Field>
         <Field label="卖出成交价"><input type="number" inputMode="decimal" step="0.001" className={inputCls} value={draft.sellPx} placeholder={marketSell ? `行情 ${px3(marketSell)}` : ''} onChange={set('sellPx')} /></Field>
         <Field label="买入成交价"><input type="number" inputMode="decimal" step="0.001" className={inputCls} value={draft.buyPx} placeholder={marketBuy ? `行情 ${px3(marketBuy)}` : ''} onChange={set('buyPx')} /></Field>
-        <Field label="买入份额" className="col-span-2"><input type="number" inputMode="numeric" step="100" className={inputCls} value={draft.buyShares} placeholder="留空按卖出金额折整百" onChange={set('buyShares')} /></Field>
+        <Field label="卖出份额"><input type="number" inputMode="numeric" step="100" className={inputCls} value={draft.sellShares || ''} placeholder="留空 = 全部" onChange={set('sellShares')} /></Field>
+        <Field label="买入份额"><input type="number" inputMode="numeric" step="100" className={inputCls} value={draft.buyShares} placeholder="留空按卖出金额折整百" onChange={set('buyShares')} /></Field>
       </div>
-      <div className="mt-1.5 text-[11px] text-muted-foreground">成交价留空按该时刻行情价算</div>
+      <div className="mt-1.5 text-[11px] text-muted-foreground">成交价留空按该时刻行情价算；盘后（15:00 后）按收盘价换的，时间照填</div>
       <div className="mt-2 flex gap-2">
         <Button size="sm" onClick={onSave} disabled={!draft.time || !draft.buyCode}>保存</Button>
         <Button size="sm" variant="outline" onClick={onCancel}>取消</Button>
@@ -206,6 +207,35 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
   const [view, setView] = useState(0);
   const [cache, setCache] = useState({});
   const [err, setErr] = useState('');
+  const [sync, setSync] = useState('');
+  const timers = useRef({});
+
+  // 打开时拉账户里的记录：每天按 updatedAt 新的为准；只在本机有的（旧记录）顺手传上去
+  useEffect(() => {
+    const ctrl = new AbortController();
+    getSwitchDays(ctrl.signal).then((remote) => {
+      setDays((local) => {
+        const merged = { ...local };
+        for (const [d, r] of Object.entries(remote)) {
+          if (!local[d] || Number(r?.updatedAt || 0) >= Number(local[d]?.updatedAt || 0)) merged[d] = r;
+        }
+        for (const [d, r] of Object.entries(local)) {
+          if (!remote[d] || Number(r?.updatedAt || 0) > Number(remote[d]?.updatedAt || 0)) putSwitchDay(d, r).catch(() => {});
+        }
+        storeDays(merged);
+        return merged;
+      });
+      setSync('ok');
+    }).catch((e) => { if (e?.name !== 'AbortError') setSync('fail'); });
+    return () => ctrl.abort();
+  }, []);
+
+  function pushDay(d, r) {
+    clearTimeout(timers.current[d]);
+    timers.current[d] = setTimeout(() => {
+      putSwitchDay(d, r).then(() => setSync('ok')).catch(() => setSync('fail'));
+    }, 800);
+  }
 
   const rec = days[day] || { startCode: holding, startShares: '', switches: [] };
   const nameOf = (c) => (c ? shortName(pool.find((r) => r.code === c)?.name, c) : '');
@@ -214,9 +244,11 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
     .sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), [rec.switches, day]);
 
   function update(next) {
-    const all = { ...days, [day]: { ...rec, ...next } };
+    const r = { ...rec, ...next, updatedAt: Date.now() };
+    const all = { ...days, [day]: r };
     setDays(all);
     storeDays(all);
+    pushDay(day, r);
   }
 
   const draftTs = draft ? shanghaiTs(day, draft.time) : null;
@@ -225,9 +257,9 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
     for (const s of sorted) if (s.id !== skipId && Number.isFinite(s.ts) && s.ts <= ts) c = s.buyCode;
     return c;
   };
-  const draftFrom = draft ? heldAt(Number.isFinite(draftTs) ? draftTs : Infinity, draft.id) : '';
+  const draftFrom = draft ? (draft.sellCode || heldAt(Number.isFinite(draftTs) ? draftTs : Infinity, draft.id)) : '';
 
-  const needed = [...new Set([rec.startCode, ...sorted.map((s) => s.buyCode), draftFrom, draft?.buyCode].filter(Boolean))];
+  const needed = [...new Set([rec.startCode, ...sorted.flatMap((s) => [s.sellCode, s.buyCode]), draftFrom, draft?.buyCode].filter(Boolean))];
   const missing = needed.filter((c) => !cache[`${day}|${c}`]);
   const missingKey = missing.join(',');
 
@@ -270,16 +302,18 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
   function applyImport(plan) {
     const d = plan.day || day;
     const base = Date.now();
-    const all = { ...days, [d]: { startCode: plan.startCode, startShares: String(plan.startShares), switches: plan.switches.map((x, i) => ({ ...x, id: String(base + i) })) } };
+    const r = { startCode: plan.startCode, startShares: String(plan.startShares), switches: plan.switches.map((x, i) => ({ ...x, id: String(base + i) })), updatedAt: base };
+    const all = { ...days, [d]: r };
     setDays(all);
     storeDays(all);
+    pushDay(d, r);
     setDay(d);
     setDraft(null);
     setView(0);
   }
   function addSwitch() {
     const lastTime = sorted.length ? sorted[sorted.length - 1].time : '10:00:00';
-    setDraft({ id: '', time: lastTime, buyCode: '', sellPx: '', buyPx: '', buyShares: '' });
+    setDraft({ id: '', time: lastTime, buyCode: '', sellPx: '', buyPx: '', sellShares: '', buyShares: '' });
   }
 
   const marketSell = Number.isFinite(draftTs) ? priceAt(cache[`${day}|${draftFrom}`], draftTs) : null;
@@ -314,11 +348,11 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
             return (
               <button key={s.id} type="button" onClick={() => setDraft({ ...s })} className="flex w-full items-center gap-2 py-2 text-left text-sm">
                 <span className="w-5 shrink-0 text-base leading-none">{mark(i + 1)}</span>
-                <span className="w-16 shrink-0 tabular-nums text-muted-foreground">{s.est ? '约 ' : ''}{String(s.time).slice(0, 5)}</span>
+                <span className="w-16 shrink-0 tabular-nums text-muted-foreground">{s.est ? '约 ' : ''}{String(s.time).slice(0, 5)}{String(s.time) >= '15:00' ? <span className="block text-[10px]">盘后</span> : null}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="font-medium">{nameOf(leg?.from || heldAt(s.ts ?? 0, s.id))} → {nameOf(s.buyCode)}</span>
+                  <span className="font-medium">{nameOf(leg?.from || s.sellCode || heldAt(s.ts ?? 0, s.id))} → {nameOf(s.buyCode)}</span>
                   <span className="block truncate text-[11px] text-muted-foreground tabular-nums">
-                    卖 {px3(leg?.sellPx ?? s.sellPx)} · 买 {px3(leg?.buyPx ?? s.buyPx)}{leg ? ` × ${leg.buyShares.toLocaleString('zh-CN')}` : ''}
+                    卖 {px3(leg?.sellPx ?? s.sellPx)}{leg?.partial ? ` × ${leg.sellShares.toLocaleString('zh-CN')}` : ''} · 买 {px3(leg?.buyPx ?? s.buyPx)}{leg ? ` × ${leg.buyShares.toLocaleString('zh-CN')}` : ''}
                   </span>
                 </span>
                 {leg?.single?.last ? <span className={`shrink-0 text-xs tabular-nums ${tone(leg.single.last.v)}`}>{signed(leg.single.last.v)}</span> : null}
@@ -340,7 +374,7 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
             <Plus className="h-4 w-4" />添加一次换车
           </button>
         )}
-        <div className="mt-2 text-[11px] text-muted-foreground">每次都是卖出全部当前持仓再买入；只存在这台设备，已扣双边佣金（万{commBps}）</div>
+        <div className="mt-2 text-[11px] text-muted-foreground">卖出份额不填就是全部卖出，可以分块、部分换；{sync === 'fail' ? '账户同步失败，先存在这台设备' : '已存到账户，换设备也能看'}；已扣双边佣金（万{commBps}）</div>
       </div>
 
       <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
@@ -367,7 +401,7 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
         <div className="rounded-xl border border-border bg-card px-3 py-1 text-sm sm:px-4">
           {legs.map((l) => (
             <div key={l.n} className="flex gap-2 border-b border-dashed border-border py-2 tabular-nums">
-              <span className="w-[4.5rem] shrink-0 font-medium">{mark(l.n)} {minuteLabel(l.x)}</span>
+              <span className="w-[4.5rem] shrink-0 font-medium">{mark(l.n)} {l.x >= 240 ? '盘后' : minuteLabel(l.x)}</span>
               <span className="min-w-0 flex-1">
                 {nameOf(l.from)} → {nameOf(l.to)}：这一次到{endLabel}
                 <span className={`ml-1 font-medium ${tone(l.single?.last?.v ?? 0)}`}>{verdict(l.single?.last?.v ?? 0)}</span>

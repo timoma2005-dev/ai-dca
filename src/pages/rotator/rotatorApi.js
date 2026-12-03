@@ -29,3 +29,23 @@ export async function recognizeTrades(file) {
   if (!res.ok) throw Error(json?.error || `识别失败（HTTP ${res.status}）`);
   return { rows: Array.isArray(json?.rows) ? json.rows : [], warnings: Array.isArray(json?.warnings) ? json.warnings : [] };
 }
+
+// 换车收益记录存到账户里（换设备也在）：{ 'YYYY-MM-DD': { startCode, startShares, switches, updatedAt } }
+export async function getSwitchDays(signal) {
+  const res = await fetch(apiUrl('/api/rotator/switch-days'), {
+    method: 'GET', headers: authHeaders(), credentials: 'same-origin', redirect: 'manual', signal, cache: 'no-store'
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Error(json?.message || `读取失败（HTTP ${res.status}）`);
+  return json?.days && typeof json.days === 'object' ? json.days : {};
+}
+
+export async function putSwitchDay(day, rec) {
+  const res = await fetch(apiUrl('/api/rotator/switch-days'), {
+    method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), credentials: 'same-origin', redirect: 'manual',
+    body: JSON.stringify({ day, rec })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Error(json?.message || `保存失败（HTTP ${res.status}）`);
+  return json;
+}

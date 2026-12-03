@@ -112,6 +112,15 @@ export function switchPnlSeries({ seriesA, seriesB, switchTs, sellPx, sellShares
     const v = nb * pb + cash - ns * pa - fees;
     points.push({ ts: t, x: tradingMinute(t), v: Math.round(v * 100) / 100, pa, pb });
   }
+  if (!points.length) {
+    // 盘后按收盘价换：之后当天没有行情，就按换车时的最后价格记一个点
+    const pa0 = priceAt(a, switchTs);
+    const pb0 = priceAt(b, switchTs);
+    if (pa0 !== null && pb0 !== null) {
+      const v = nb * pb0 + cash - ns * pa0 - fees;
+      points.push({ ts: switchTs, x: tradingMinute(switchTs), v: Math.round(v * 100) / 100, pa: pa0, pb: pb0 });
+    }
+  }
   if (!points.length) return { points, min: null, max: null, last: null, cash, fees };
   let min = points[0];
   let max = points[0];
@@ -135,8 +144,9 @@ export function priceAt(series, ts) {
 }
 
 /**
- * 一天多次换车：从 startCode × startShares 出发，按时间依次「全部卖出当前持仓 → 买入下一只」。
- * switches: [{ ts, buyCode, sellPx?, buyPx?, buyShares? }]，价格留空按该时刻行情价，买入份额留空按可用资金折整百。
+ * 一天多次换车：从 startCode × startShares 出发，按时间依次「卖出 sellCode（默认当前主持仓）sellShares 份（默认全部）→ 买入 buyCode」。
+ * 支持分块 / 部分换（同时拿着几只），盘后（15:00 后）按收盘价成交的换车记在收盘那一点。
+ * switches: [{ ts, buyCode, sellCode?, sellShares?, sellPx?, buyPx?, buyShares? }]，价格留空按该时刻行情价，买入份额留空按可用资金折整百。
  * 返回两条线（相对第一次换车时的市值）：mine = 我（换了 N 次），base = 一直拿 startCode；
  * 以及每一次换车的明细（含「这一次比不换多赚多少」的单次曲线）。
  */
@@ -165,53 +175,72 @@ export function rotationPortfolio({ seriesByCode, startCode, startShares, switch
   const list = (switches || []).filter((s) => Number.isFinite(s?.ts)).slice().sort((a, b) => a.ts - b.ts);
   if (!startCode || !(n0 > 0) || !list.length) return null;
 
-  let code = startCode;
-  let shares = n0;
+  const hold = { [startCode]: n0 };
+  let main = startCode;
   let cash = 0;
   const legs = [];
+  const states = [];
   for (const [i, s] of list.entries()) {
-    const sp = Number(s.sellPx) > 0 ? Number(s.sellPx) : priceAt(S[code], s.ts);
+    const from = s.sellCode && hold[s.sellCode] > 0 ? s.sellCode : main;
+    const have = hold[from] || 0;
+    if (!s.buyCode || s.buyCode === from) return { error: `第 ${i + 1} 次换车：买入代码不能和卖出的相同` };
+    if (!(have > 0)) return { error: `第 ${i + 1} 次换车：手里没有可卖的份额` };
+    const ns = Number(s.sellShares) > 0 ? Math.min(Number(s.sellShares), have) : have;
+    const sp = Number(s.sellPx) > 0 ? Number(s.sellPx) : priceAt(S[from], s.ts);
     const bp = Number(s.buyPx) > 0 ? Number(s.buyPx) : priceAt(S[s.buyCode], s.ts);
-    if (!s.buyCode || s.buyCode === code) return { error: `第 ${i + 1} 次换车：买入代码不能和当前持仓相同` };
     if (!(sp > 0 && bp > 0)) return { error: `第 ${i + 1} 次换车：缺少成交价（该时刻也没有行情）` };
-    const proceeds = shares * sp;
+    const proceeds = ns * sp;
     const nb = Number(s.buyShares) > 0 ? Number(s.buyShares) : Math.floor((proceeds + Math.max(cash, 0)) / bp / 100) * 100;
     if (!(nb > 0)) return { error: `第 ${i + 1} 次换车：买入份额为 0` };
     const fees = (proceeds + nb * bp) * comm;
     const single = switchPnlSeries({
-      seriesA: M[code], seriesB: M[s.buyCode], switchTs: s.ts, sellPx: sp, sellShares: shares, buyPx: bp, buyShares: nb, commBps
+      seriesA: M[from], seriesB: M[s.buyCode], switchTs: s.ts, sellPx: sp, sellShares: ns, buyPx: bp, buyShares: nb, commBps
     });
-    legs.push({ n: i + 1, ts: s.ts, x: tradingMinute(s.ts), from: code, to: s.buyCode, sellPx: sp, sellShares: shares, buyPx: bp, buyShares: nb, fees, single });
+    legs.push({ n: i + 1, ts: s.ts, x: tradingMinute(s.ts), from, to: s.buyCode, sellPx: sp, sellShares: ns, partial: ns < have, buyPx: bp, buyShares: nb, fees, single });
+    hold[from] = have - ns;
+    if (!(hold[from] > 0)) delete hold[from];
+    hold[s.buyCode] = (hold[s.buyCode] || 0) + nb;
     cash += proceeds - nb * bp - fees;
-    code = s.buyCode;
-    shares = nb;
+    if (!hold[main]) main = s.buyCode;
+    else if (s.buyCode !== main && !s.sellCode) main = s.buyCode;
+    states.push({ ts: s.ts, hold: { ...hold }, cash });
   }
 
   const t0 = list[0].ts;
   const v0 = n0 * legs[0].sellPx;
-  const codes = [...new Set([startCode, ...legs.map((l) => l.to)])];
+  const codes = [...new Set([startCode, ...legs.flatMap((l) => [l.from, l.to])])];
   const stamps = [...new Set(codes.flatMap((c) => (M[c] || []).map((p) => p[0])).filter((t) => t >= t0))].sort((a, b) => a - b);
+  // 盘后换车（晚于最后一笔行情）也要落到图上：按收盘价补一个点
+  const lastStamp = stamps.length ? stamps[stamps.length - 1] : null;
+  for (const st of states) if (lastStamp !== null && st.ts > lastStamp && !stamps.includes(st.ts)) stamps.push(st.ts);
+  if (lastStamp === null) for (const st of states) stamps.push(st.ts);
   const idx = Object.fromEntries(codes.map((c) => [c, 0]));
   const last = {};
   let li = -1;
-  let hold = { code: startCode, shares: n0, cash: 0 };
-  const states = legs.map((l, i) => ({ ts: l.ts, code: l.to, shares: l.buyShares, cash: legs.slice(0, i + 1).reduce((m, x) => m + x.sellPx * x.sellShares - x.buyPx * x.buyShares - x.fees, 0) }));
+  let cur = { hold: { [startCode]: n0 }, cash: 0 };
   const points = [];
   for (const t of stamps) {
     for (const c of codes) {
       const arr = M[c] || [];
       while (idx[c] < arr.length && arr[idx[c]][0] <= t) last[c] = arr[idx[c]++][1];
     }
-    while (li + 1 < states.length && states[li + 1].ts <= t) hold = states[++li];
-    const ph = last[hold.code];
+    while (li + 1 < states.length && states[li + 1].ts <= t) cur = states[++li];
     const pb = last[startCode];
-    if (ph == null || pb == null) continue;
-    const mine = Math.round((hold.shares * ph + hold.cash - v0) * 100) / 100;
+    if (pb == null) continue;
+    let val = cur.cash;
+    let miss = false;
+    for (const [c, n] of Object.entries(cur.hold)) {
+      if (last[c] == null) { miss = true; break; }
+      val += n * last[c];
+    }
+    if (miss) continue;
+    const mine = Math.round((val - v0) * 100) / 100;
     const base = Math.round((n0 * pb - v0) * 100) / 100;
     points.push({ ts: t, x: tradingMinute(t), mine, base, up: [base, Math.max(base, mine)], down: [Math.min(base, mine), base] });
   }
-  for (const l of legs) l.y = points.find((p) => p.ts >= l.ts)?.mine ?? 0;
-  return { points, legs, last: points[points.length - 1] || null, startCode, startShares: n0 };
+  for (const l of legs) l.y = points.find((p) => p.ts >= l.ts)?.mine ?? points[points.length - 1]?.mine ?? 0;
+  const endHold = states.length ? states[states.length - 1].hold : { [startCode]: n0 };
+  return { points, legs, last: points[points.length - 1] || null, startCode, startShares: n0, endHold };
 }
 
 // 没有偏离数据时按上海时间给提示（轮动进程交易日 10:25 启动，之后每 5 秒刷新）

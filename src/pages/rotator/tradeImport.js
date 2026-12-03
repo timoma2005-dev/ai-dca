@@ -47,20 +47,48 @@ function mergeFills(list) {
   return out;
 }
 
-function pairLegs(trades, timed, warnings) {
-  if (timed) {
-    const list = mergeFills(trades.slice().sort((a, b) => a.time.localeCompare(b.time) || a.i - b.i));
-    const legs = [];
-    for (let k = 0; k < list.length; k += 1) {
-      const a = list[k];
-      const b = list[k + 1];
-      if (b && a.side !== b.side) {
-        legs.push(a.side === 'sell' ? { sell: a, buy: b, time: a.time } : { sell: b, buy: a, time: a.time });
-        k += 1;
-      } else warnings.push(`${a.time} ${a.side === 'sell' ? '卖出' : '买入'} ${a.name} 没有配对的另一边，已跳过`);
-    }
-    return legs;
+const secOf = (time) => { const [h, m, x = 0] = time.split(':').map(Number); return h * 3600 + m * 60 + x; };
+const GAP = 10 * 60;
+const CLOSE = 15 * 3600;
+
+// 有成交时间：按时间切成一段段「一次换车」（相隔 10 分钟内的算一段；15:00 后的盘后分块全算一段），
+// 段内按基金汇总：卖得最多的配买得最多的；先买后卖、分好几笔成交都没关系。
+function episodeLegs(trades, warnings) {
+  const list = trades.slice().sort((a, b) => a.time.localeCompare(b.time) || a.i - b.i);
+  const eps = [];
+  for (const t of list) {
+    const sec = secOf(t.time);
+    const ep = eps[eps.length - 1];
+    const after = sec >= CLOSE;
+    if (ep && (after ? ep.after : !ep.after && sec - ep.end <= GAP)) { ep.trades.push(t); ep.end = sec; } else eps.push({ trades: [t], end: sec, after });
   }
+  const legs = [];
+  for (const ep of eps) {
+    const agg = new Map();
+    for (const t of ep.trades) {
+      const k = `${t.side}|${t.name}`;
+      const g = agg.get(k) || { side: t.side, name: t.name, shares: 0, amount: 0, time: t.time, i: t.i, fills: 0 };
+      g.shares += t.shares; g.amount += t.amount; g.fills += 1;
+      agg.set(k, g);
+    }
+    const groups = [...agg.values()].map((g) => ({ ...g, price: Math.round((g.amount / g.shares) * 1e4) / 1e4 }));
+    const sells = groups.filter((g) => g.side === 'sell').sort((x, y) => y.amount - x.amount);
+    const buys = groups.filter((g) => g.side === 'buy').sort((x, y) => y.amount - x.amount);
+    const used = new Set();
+    for (const sl of sells) {
+      const by = buys.find((b) => !used.has(b) && b.name !== sl.name);
+      if (!by) { warnings.push(`${sl.time} 卖出 ${sl.name} 没有配对的买入，已跳过`); continue; }
+      used.add(by);
+      const first = [sl.time, by.time].sort()[0];
+      legs.push({ sell: sl, buy: by, time: ep.after ? sl.time : first, after: ep.after });
+    }
+    for (const by of buys) if (!used.has(by)) warnings.push(`${by.time} 买入 ${by.name} 没有配对的卖出，已跳过`);
+  }
+  return legs;
+}
+
+function pairLegs(trades, timed, warnings) {
+  if (timed) return episodeLegs(trades, warnings);
   const list = mergeFills(trades);
   const sells = list.filter((t) => t.side === 'sell');
   const buys = list.filter((t) => t.side === 'buy');
@@ -142,6 +170,17 @@ function fitTimes(legs, codesOf, R) {
   return { total: lastRow[end], mins };
 }
 
+// 起始份额：起始那只在被买回来之前一共卖了多少（分块、分两次换都算上）
+function startShares(legs) {
+  const name = legs[0].sell.name;
+  let n = 0;
+  for (const l of legs) {
+    if (l.buy.name === name) break;
+    if (l.sell.name === name) n += l.sell.shares;
+  }
+  return n;
+}
+
 export function planImport({ rows, pool, seriesByCode, fixed = {} }) {
   const warnings = [];
   const trades = normalizeTrades(rows);
@@ -151,14 +190,14 @@ export function planImport({ rows, pool, seriesByCode, fixed = {} }) {
   if (!legs.length) return { error: '没有能配成「卖一只买一只」的成交', warnings };
 
   const holds = [legs[0].sell.name, ...legs.map((l) => l.buy.name)];
+  const holding = new Map([[legs[0].sell.name, 0]]);
   legs.forEach((l, i) => {
-    if (i && l.sell.name !== legs[i - 1].buy.name) warnings.push(`第 ${i + 1} 次卖的是 ${l.sell.name}，上一次买的是 ${legs[i - 1].buy.name}，按卖出当时持仓算`);
-    if (i && Math.abs(l.sell.shares - legs[i - 1].buy.shares) > 0.5) warnings.push(`第 ${i + 1} 次卖出 ${l.sell.shares} 份，和上次买入 ${legs[i - 1].buy.shares} 份不一致，按全部卖出算`);
+    if (i && !holding.has(l.sell.name)) warnings.push(`第 ${i + 1} 次卖的 ${l.sell.name} 前面没买过，按起始一起拿着算`);
+    holding.set(l.buy.name, 0);
   });
-
   const codes = (pool || []).map((r) => r.code);
   const R = Object.fromEntries(codes.map((c) => [c, minuteRanges(seriesByCode?.[c])]));
-  const names = [...new Set(holds)];
+  const names = [...new Set([...holds, ...legs.map((l) => l.sell.name)])];
   const pricesOf = (n) => legs.flatMap((l) => [l.sell.name === n ? l.sell.price : null, l.buy.name === n ? l.buy.price : null]).filter(Boolean);
   const candidates = Object.fromEntries(names.map((n) => {
     if (fixed[n] && codes.includes(fixed[n])) return [n, [fixed[n]]];
@@ -173,7 +212,7 @@ export function planImport({ rows, pool, seriesByCode, fixed = {} }) {
     if (combos.length > 5000) return;
     if (k === names.length) {
       const codeOf = (n) => chosen[names.indexOf(n)];
-      const fitted = fitTimes(legs, (i) => [codeOf(holds[i]), codeOf(holds[i + 1])], R);
+      const fitted = fitTimes(legs, (i) => [codeOf(legs[i].sell.name), codeOf(legs[i].buy.name)], R);
       combos.push({ chosen: chosen.slice(), ...fitted });
       return;
     }
@@ -193,11 +232,14 @@ export function planImport({ rows, pool, seriesByCode, fixed = {} }) {
     timed,
     names: nameMap,
     startCode: codeOf(holds[0]),
-    startShares: legs[0].sell.shares,
+    startShares: startShares(legs),
     switches: legs.map((l, i) => ({
       time: l.time || `${minuteLabel(best.mins[i])}:30`,
       est: !l.time,
-      buyCode: codeOf(holds[i + 1]),
+      after: Boolean(l.after),
+      sellCode: codeOf(l.sell.name),
+      sellShares: l.sell.shares,
+      buyCode: codeOf(l.buy.name),
       sellPx: l.sell.price,
       buyPx: l.buy.price,
       buyShares: l.buy.shares
