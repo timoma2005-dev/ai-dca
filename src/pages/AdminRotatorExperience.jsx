@@ -131,7 +131,7 @@ export default function AdminRotatorExperience() {
         ))}
       </div>
 
-      {tab === 'perf' ? <LivePerf /> : null}
+      {tab === 'perf' ? <LivePerf close={data?.close} /> : null}
 
       {tab === 'perf' ? null : tab === 'pnl'
         ? <SwitchPnlCard pool={poolRows} quotes={data?.quotes} holding={holding} commBps={st?.params?.comm_bps ?? 0.5} />
