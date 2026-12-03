@@ -21,6 +21,12 @@ export default function CloseAdvice({ close, rows, holding, cheapest, gap }) {
         <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{advice.final ? '今日收盘价已定' : '预估 · 15:01 按收盘价定'}</span>
       </div>
       <div className={hit && advice.final ? 'font-semibold' : ''}>{advice.text}</div>
+      {close?.composite?.code ? (
+        <div className="text-xs">
+          合成分建议：过阈值的 {close.composite.candidates} 只里换到 <span className="font-medium">{name(close.composite.code)}</span>（合成第 {close.composite.rank}，偏离差 {close.composite.gap_bps}bp）
+          {close.composite.code !== close.cheapest ? '，与偏离最低不同' : ''}
+        </div>
+      ) : null}
       {hit && advice.final ? <div className="text-xs text-muted-foreground">集合竞价不卖。15:05–15:30 盘后按收盘价分块换：每次先卖约 2 万，成交后用这笔钱买入，循环到换完，需自己下单。卖不出去就是没换，最多剩一块现金过夜。</div> : null}
     </div>
   );

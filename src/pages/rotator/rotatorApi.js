@@ -60,3 +60,14 @@ export async function putSwitchDay(day, rec) {
   if (!res.ok) throw Error(json?.message || `保存失败（HTTP ${res.status}）`);
   return json;
 }
+
+// 收盘合成分实盘表现（close_composite.py → composite_perf.json）
+export async function getComposite(signal) {
+  const res = await fetch(apiUrl('/api/rotator/composite'), {
+    method: 'GET', headers: authHeaders(), credentials: 'same-origin', redirect: 'manual', signal, cache: 'no-store'
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Error(json?.message || `读取失败（HTTP ${res.status}）`);
+  if (!json?.perf) throw Error('还没有记录（每个交易日 15:02 生成）');
+  return json.perf;
+}

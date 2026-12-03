@@ -5,6 +5,7 @@ import CloseAdvice from './rotator/CloseAdvice.jsx';
 import DeviationBars from './rotator/DeviationBars.jsx';
 import SwitchPnlCard from './rotator/SwitchPnlCard.jsx';
 import HoldingSettings from './rotator/HoldingSettings.jsx';
+import LivePerf from './rotator/LivePerf.jsx';
 import { authHeaders } from './rotator/rotatorApi.js';
 
 // 日内轮动看板（adminRotator，SVIP 及以上）：cn 上腾讯行情源的 ratio_rotator 影子实例。
@@ -120,7 +121,7 @@ export default function AdminRotatorExperience() {
       />
 
       <div className="flex gap-1 rounded-lg bg-muted p-1 text-sm">
-        {[['live', '实时偏离'], ['pnl', '换车收益']].map(([k, label]) => (
+        {[['live', '实时偏离'], ['pnl', '换车收益'], ['perf', '实盘表现']].map(([k, label]) => (
           <button
             key={k}
             type="button"
@@ -130,7 +131,9 @@ export default function AdminRotatorExperience() {
         ))}
       </div>
 
-      {tab === 'pnl'
+      {tab === 'perf' ? <LivePerf /> : null}
+
+      {tab === 'perf' ? null : tab === 'pnl'
         ? <SwitchPnlCard pool={poolRows} quotes={data?.quotes} holding={holding} commBps={st?.params?.comm_bps ?? 0.5} />
         : <DeviationBars rows={rows} quotes={data?.quotes} holding={holding} cheapest={st?.cheapest} gap={gap} enter={enter} at={clock(st?.updated_at)} />}
 
