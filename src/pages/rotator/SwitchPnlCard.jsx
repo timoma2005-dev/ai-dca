@@ -6,7 +6,7 @@ import { Pencil, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button.jsx';
 import { getSeries, getSwitchDays, putSwitchDay } from './rotatorApi.js';
 import ImportPanel from './ImportPanel.jsx';
-import { minuteLabel, priceAt, rotationPortfolio, shanghaiTs, shortName } from './rotatorCharts.js';
+import { minuteLabel, pnlToNow, priceAt, rotationPortfolio, shanghaiTs, shortName } from './rotatorCharts.js';
 
 // 换车收益：按天记录「起始持仓 + 依次换车」（成交价自己填；本机 localStorage + 账户里各存一份，换设备也能看），
 // 用当天 5 秒价格算「我（换了 N 次）」和「一直拿起始那只」各赚多少，以及每一次换车单独比不换多赚多少。
@@ -200,7 +200,7 @@ function SwitchForm({ draft, setDraft, fromCode, pool, nameOf, marketSell, marke
   );
 }
 
-export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
+export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps = 0 }) {
   const [days, setDays] = useState(loadDays);
   const [day, setDay] = useState(todayShanghai);
   const [draft, setDraft] = useState(null);
@@ -320,6 +320,9 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
   const marketBuy = Number.isFinite(draftTs) && draft?.buyCode ? priceAt(cache[`${day}|${draft.buyCode}`], draftTs) : null;
   const legById = (id) => legs.find((l) => l.ts === sorted.find((s) => s.id === id)?.ts && l.to === sorted.find((s) => s.id === id)?.buyCode);
   const last = ok ? result.last : null;
+  const nowPx = useMemo(() => Object.fromEntries((quotes || []).filter((q) => Number(q?.price) > 0).map((q) => [q.code, Number(q.price)])), [quotes]);
+  const nowAt = (quotes || []).map((q) => q?.quote_time).filter(Boolean).sort().pop() || '';
+  const toNow = ok && day < todayShanghai() ? pnlToNow(result, nowPx) : null;
   const endLabel = last ? (minuteLabel(last.x) >= '15:00' ? '收盘' : `最新 ${minuteLabel(last.x)}`) : '';
 
   return (
@@ -406,6 +409,7 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
                 {nameOf(l.from)} → {nameOf(l.to)}：这一次到{endLabel}
                 <span className={`ml-1 font-medium ${tone(l.single?.last?.v ?? 0)}`}>{verdict(l.single?.last?.v ?? 0)}</span>
                 {l.single?.min?.v < 0 ? <span className="block text-[11px] text-muted-foreground">{minuteLabel(l.single.min.x)} 一度少赚 {yuan(l.single.min.v)} 元</span> : null}
+                {toNow?.legs?.[l.n - 1] != null ? <span className="block text-[11px]">拿到现在 <span className={`font-medium ${tone(toNow.legs[l.n - 1])}`}>{verdict(toNow.legs[l.n - 1])}</span></span> : null}
               </span>
             </div>
           ))}
@@ -417,6 +421,17 @@ export default function SwitchPnlCard({ pool, holding = '', commBps = 0 }) {
               <span className="block text-[11px] text-muted-foreground">换车合计{verdict(last.mine - last.base)}</span>
             </span>
           </div>
+          {toNow ? (
+            <div className="flex gap-2 border-t border-border py-2 tabular-nums">
+              <span className="w-[4.5rem] shrink-0 font-medium">截至现在</span>
+              <span className="min-w-0 flex-1">
+                一直拿{nameOf(result.startCode)} <span className={tone(toNow.base)}>{signed(toNow.base)}</span> 元，换完拿到现在
+                <span className={`ml-1 font-semibold ${tone(toNow.mine)}`}>{signed(toNow.mine)} 元</span>
+                <span className={`block font-medium ${tone(toNow.diff)}`}>换车合计{verdict(toNow.diff)}</span>
+                <span className="block text-[11px] text-muted-foreground">按{nowAt ? ` ${nowAt} ` : ''}现价算，假设那天换完后一直拿着；不含分红</span>
+              </span>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

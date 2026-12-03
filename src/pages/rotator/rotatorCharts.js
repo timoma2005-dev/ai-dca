@@ -150,6 +150,26 @@ export function priceAt(series, ts) {
  * 返回两条线（相对第一次换车时的市值）：mine = 我（换了 N 次），base = 一直拿 startCode；
  * 以及每一次换车的明细（含「这一次比不换多赚多少」的单次曲线）。
  */
+/**
+ * 截至现在：那天换完之后一直拿着到现在（按现价算），和那天一直拿 startCode 到现在比。
+ * nowPx: { code: price }；缺任何一只的现价就返回 null。分红不计。
+ */
+export function pnlToNow(result, nowPx) {
+  if (!result || result.error || !result.legs?.length) return null;
+  const px = (c) => (Number(nowPx?.[c]) > 0 ? Number(nowPx[c]) : null);
+  let val = result.endCash || 0;
+  for (const [c, n] of Object.entries(result.endHold || {})) {
+    if (px(c) === null) return null;
+    val += n * px(c);
+  }
+  if (px(result.startCode) === null) return null;
+  const mine = Math.round((val - result.v0) * 100) / 100;
+  const base = Math.round((result.startShares * px(result.startCode) - result.v0) * 100) / 100;
+  const legs = result.legs.map((l) => (px(l.from) === null || px(l.to) === null ? null
+    : Math.round((l.buyShares * px(l.to) + l.sellShares * l.sellPx - l.buyShares * l.buyPx - l.sellShares * px(l.from) - l.fees) * 100) / 100));
+  return { mine, base, diff: Math.round((mine - base) * 100) / 100, legs };
+}
+
 // 5 秒价在买一/卖一之间来回跳，画曲线前按分钟取均价（点落在该分钟最后一笔的时刻）
 export function smoothSeries(series) {
   const out = [];
@@ -240,7 +260,8 @@ export function rotationPortfolio({ seriesByCode, startCode, startShares, switch
   }
   for (const l of legs) l.y = points.find((p) => p.ts >= l.ts)?.mine ?? points[points.length - 1]?.mine ?? 0;
   const endHold = states.length ? states[states.length - 1].hold : { [startCode]: n0 };
-  return { points, legs, last: points[points.length - 1] || null, startCode, startShares: n0, endHold };
+  const endCash = states.length ? states[states.length - 1].cash : 0;
+  return { points, legs, last: points[points.length - 1] || null, startCode, startShares: n0, endHold, endCash, v0 };
 }
 
 // 没有偏离数据时按上海时间给提示（轮动进程交易日 10:25 启动，之后每 5 秒刷新）

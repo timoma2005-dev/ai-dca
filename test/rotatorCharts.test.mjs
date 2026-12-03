@@ -226,3 +226,16 @@ test('quoteRows drops halted and sorts by change ascending', () => {
   assert.deepEqual(rows.map((r) => r.code), ['b', 'a']);
   assert.equal(rows[1].name, '广发');
 });
+
+test('pnlToNow: after-hours switch shows its effect at today\'s price', async () => {
+  const { pnlToNow } = await import('../src/pages/rotator/rotatorCharts.js');
+  const t = (hm) => shanghaiTs('2026-12-01', hm);
+  const seriesByCode = { A: [[t('09:30'), 2.0], [t('15:00'), 2.0]], B: [[t('09:30'), 2.0], [t('15:00'), 2.0]] };
+  const r = rotationPortfolio({ seriesByCode, startCode: 'A', startShares: 1000, switches: [{ ts: t('15:10'), buyCode: 'B', sellPx: 2.0, buyPx: 2.0, buyShares: 1000 }] });
+  const n = pnlToNow(r, { A: 2.0, B: 2.1 });
+  assert.equal(n.base, 0);
+  assert.equal(n.mine, 100);
+  assert.equal(n.diff, 100);
+  assert.deepEqual(n.legs, [100]);
+  assert.equal(pnlToNow(r, { A: 2.0 }), null);
+});
