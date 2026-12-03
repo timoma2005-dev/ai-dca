@@ -18,6 +18,17 @@ export async function getSeries(day, codes, signal) {
   return json?.series || {};
 }
 
+// 换车那天之后每个交易日的收盘价：{ code: [['YYYY-MM-DD', close], ...] }
+export async function getDaily(from, codes, signal) {
+  const qs = new URLSearchParams({ from, codes: codes.join(',') });
+  const res = await fetch(apiUrl(`/api/rotator/daily?${qs}`), {
+    method: 'GET', headers: authHeaders(), credentials: 'same-origin', redirect: 'manual', signal, cache: 'no-store'
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Error(json?.message || `读取失败（HTTP ${res.status}）`);
+  return json?.series || {};
+}
+
 // 券商成交截图识别（ocr-proxy 的 /api/ocr，返回 rows: {date, code, type, price, shares, amount}）
 export async function recognizeTrades(file) {
   if (!file || !String(file.type || '').startsWith('image/')) throw Error('请选择截图图片');

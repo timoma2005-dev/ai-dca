@@ -4,9 +4,9 @@ import {
 } from 'recharts';
 import { Pencil, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button.jsx';
-import { getSeries, getSwitchDays, putSwitchDay } from './rotatorApi.js';
+import { getDaily, getSeries, getSwitchDays, putSwitchDay } from './rotatorApi.js';
 import ImportPanel from './ImportPanel.jsx';
-import { minuteLabel, pnlToNow, priceAt, rotationPortfolio, shanghaiTs, shortName } from './rotatorCharts.js';
+import { minuteLabel, pnlToNow, priceAt, rotationPortfolio, shanghaiTs, shortName, toNowSeries } from './rotatorCharts.js';
 
 // 换车收益：按天记录「起始持仓 + 依次换车」（成交价自己填；本机 localStorage + 账户里各存一份，换设备也能看），
 // 用当天 5 秒价格算「我（换了 N 次）」和「一直拿起始那只」各赚多少，以及每一次换车单独比不换多赚多少。
@@ -172,6 +172,62 @@ function LegChart({ leg, nameOf }) {
   );
 }
 
+function NowTip({ active, payload, baseName }) {
+  const p = active && payload?.[0]?.payload;
+  if (!p) return null;
+  return (
+    <div className="rounded-lg border border-border bg-background/95 px-2.5 py-2 text-[11px] shadow-lg tabular-nums">
+      <div className="text-muted-foreground">{p.label}</div>
+      <div className="mt-0.5 font-semibold">我 {signed(p.mine)} 元</div>
+      <div className="text-muted-foreground">一直拿{baseName} {signed(p.base)} 元</div>
+      <div className={`mt-0.5 ${tone(p.mine - p.base)}`}>{verdict(p.mine - p.base)}</div>
+    </div>
+  );
+}
+
+function NowChart({ pts, result, nameOf, day }) {
+  if (pts.length < 2) return <div className="mt-6 text-center text-sm text-muted-foreground">那天之后还没有行情</div>;
+  const lastI = pts.length - 1;
+  const firstOfDay = pts.filter((p, i) => i === 0 || p.tick !== pts[i - 1].tick).map((p) => p.i);
+  const step = Math.max(1, Math.ceil(firstOfDay.length / 6));
+  const ticks = [...new Set([...firstOfDay.filter((_, k) => k % step === 0), lastI])];
+  const end = pts[lastI];
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-4 bg-foreground" />我（{day.slice(5)} 换 {result.legs.length} 次后拿着）</span>
+        <span className="flex items-center gap-1"><i className="inline-block w-4 border-t border-dashed border-muted-foreground" />一直拿{nameOf(result.startCode)}</span>
+        <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-3 rounded-sm bg-red-500/20" />多赚</span>
+        <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-3 rounded-sm bg-emerald-500/20" />少赚</span>
+      </div>
+      <div className="mt-1 h-60 w-full min-w-0 sm:h-72">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={pts} margin={{ top: 16, right: 20, bottom: 0, left: 0 }}>
+            <XAxis dataKey="i" type="number" domain={[0, lastI]} ticks={ticks} interval={0} tick={{ fontSize: 10 }}
+              tickFormatter={(i) => (pts[i]?.now ? '现在' : pts[i]?.tick || '')} />
+            <YAxis width={48} tick={{ fontSize: 10 }} tickFormatter={yTick} />
+            <Tooltip content={<NowTip baseName={nameOf(result.startCode)} />} />
+            <ReferenceLine y={0} stroke="currentColor" strokeOpacity={0.25} />
+            <Area dataKey="up" type="linear" stroke="none" fill={RED} fillOpacity={0.18} isAnimationActive={false} />
+            <Area dataKey="down" type="linear" stroke="none" fill={GREEN} fillOpacity={0.18} isAnimationActive={false} />
+            <Line dataKey="base" type="linear" stroke="#9ca3af" strokeWidth={1.2} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
+            <Line dataKey="mine" type="linear" stroke="currentColor" strokeWidth={1.8} dot={{ r: 1.5 }} isAnimationActive={false} />
+            {pts.filter((p) => p.n).map((p) => (
+              <ReferenceDot key={p.n} ifOverflow="visible" x={p.i} y={p.mine} r={8} fill="var(--background, #fff)" stroke="currentColor" strokeWidth={1.2}
+                label={{ value: String(p.n), position: 'center', fontSize: 10, fontWeight: 600, fill: 'currentColor' }} />
+            ))}
+            <ReferenceDot x={end.i} y={end.mine} r={3} fill="currentColor" stroke="none" />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-xs tabular-nums">
+        {day.slice(5)} 换车 → {end.label}：我 <span className={`font-semibold ${tone(end.mine)}`}>{signed(end.mine)}</span>，一直拿{nameOf(result.startCode)} {signed(end.base)}，
+        <span className={`ml-1 font-semibold ${tone(end.mine - end.base)}`}>{verdict(end.mine - end.base)}</span>
+      </div>
+    </>
+  );
+}
+
 function SwitchForm({ draft, setDraft, fromCode, pool, nameOf, marketSell, marketBuy, onSave, onCancel, onDelete }) {
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   return (
@@ -287,7 +343,7 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
   })), [loading, seriesByCode, rec.startCode, rec.startShares, sorted, commBps]);
   const ok = result && !result.error && result.points.length;
   const legs = ok ? result.legs : [];
-  const shownView = view > legs.length ? 0 : view;
+  const shownView = view === 'now' ? 'now' : (view > legs.length ? 0 : view);
 
   function saveDraft() {
     const prev = (rec.switches || []).find((x) => x.id === draft.id);
@@ -323,6 +379,19 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
   const nowPx = useMemo(() => Object.fromEntries((quotes || []).filter((q) => Number(q?.price) > 0).map((q) => [q.code, Number(q.price)])), [quotes]);
   const nowAt = (quotes || []).map((q) => q?.quote_time).filter(Boolean).sort().pop() || '';
   const toNow = ok && day < todayShanghai() ? pnlToNow(result, nowPx) : null;
+  const isPast = day < todayShanghai();
+  const dailyCodes = ok && isPast ? [...new Set([result.startCode, ...Object.keys(result.endHold || {})])].sort().join(',') : '';
+  const [daily, setDaily] = useState({ key: '', series: {} });
+  useEffect(() => {
+    if (!dailyCodes) return undefined;
+    const key = `${day}|${dailyCodes}`;
+    const ctrl = new AbortController();
+    getDaily(day, dailyCodes.split(','), ctrl.signal).then((series) => setDaily({ key, series })).catch(() => {});
+    return () => ctrl.abort();
+  }, [day, dailyCodes]);
+  const nowPts = useMemo(() => (toNow && daily.key === `${day}|${dailyCodes}` ? toNowSeries(result, day, daily.series, nowPx, nowAt) : []),
+    [toNow, daily, day, dailyCodes, result, nowPx, nowAt]);
+  const nowSpan = `${day.slice(5)} → ${nowAt ? nowAt.slice(0, 11) : '现在'}`;
   const endLabel = last ? (minuteLabel(last.x) >= '15:00' ? '收盘' : `最新 ${minuteLabel(last.x)}`) : '';
 
   return (
@@ -388,6 +457,11 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
                 className={`shrink-0 rounded-full border px-3 py-1 ${shownView === n ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground'}`}
               >{n ? `${mark(n)} 这一次` : '全天'}</button>
             ))}
+            {nowPts.length > 1 ? (
+              <button type="button" onClick={() => setView('now')}
+                className={`shrink-0 rounded-full border px-3 py-1 ${shownView === 'now' ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground'}`}
+              >截至现在</button>
+            ) : null}
           </div>
         ) : null}
         {err ? <div className="mt-2 text-sm text-red-600">{err}</div> : null}
@@ -396,7 +470,8 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
             : loading ? <div className="py-8 text-center text-sm text-muted-foreground">加载行情…</div>
               : result?.error ? <div className="py-8 text-center text-sm text-red-600">{result.error}</div>
                 : !ok ? <div className="py-8 text-center text-sm text-muted-foreground">这一天没有价格数据</div>
-                  : shownView ? <LegChart leg={legs[shownView - 1]} nameOf={nameOf} />
+                  : shownView === 'now' && nowPts.length > 1 ? <NowChart pts={nowPts} result={result} nameOf={nameOf} day={day} />
+                  : shownView && shownView !== 'now' ? <LegChart leg={legs[shownView - 1]} nameOf={nameOf} />
                     : <AllChart result={result} nameOf={nameOf} />}
       </div>
 
@@ -409,7 +484,7 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
                 {nameOf(l.from)} → {nameOf(l.to)}：这一次到{endLabel}
                 <span className={`ml-1 font-medium ${tone(l.single?.last?.v ?? 0)}`}>{verdict(l.single?.last?.v ?? 0)}</span>
                 {l.single?.min?.v < 0 ? <span className="block text-[11px] text-muted-foreground">{minuteLabel(l.single.min.x)} 一度少赚 {yuan(l.single.min.v)} 元</span> : null}
-                {toNow?.legs?.[l.n - 1] != null ? <span className="block text-[11px]">拿到现在 <span className={`font-medium ${tone(toNow.legs[l.n - 1])}`}>{verdict(toNow.legs[l.n - 1])}</span></span> : null}
+                {toNow?.legs?.[l.n - 1] != null ? <span className="block text-[11px]">拿到现在（{nowSpan}）<span className={`font-medium ${tone(toNow.legs[l.n - 1])}`}>{verdict(toNow.legs[l.n - 1])}</span></span> : null}
               </span>
             </div>
           ))}
@@ -423,7 +498,7 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
           </div>
           {toNow ? (
             <div className="flex gap-2 border-t border-border py-2 tabular-nums">
-              <span className="w-[4.5rem] shrink-0 font-medium">截至现在</span>
+              <span className="w-[4.5rem] shrink-0 font-medium">截至现在<span className="block text-[10px] font-normal text-muted-foreground">{nowSpan}</span></span>
               <span className="min-w-0 flex-1">
                 一直拿{nameOf(result.startCode)} <span className={tone(toNow.base)}>{signed(toNow.base)}</span> 元，换完拿到现在
                 <span className={`ml-1 font-semibold ${tone(toNow.mine)}`}>{signed(toNow.mine)} 元</span>

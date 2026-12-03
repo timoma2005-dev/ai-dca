@@ -170,6 +170,55 @@ export function pnlToNow(result, nowPx) {
   return { mine, base, diff: Math.round((mine - base) * 100) / 100, legs };
 }
 
+/**
+ * 截至现在的曲线：那天每次换车时刻 → 那天收盘 → 之后每个交易日收盘 → 现在。
+ * dailyByCode: { code: [['YYYY-MM-DD', close], ...] }（那天之后）；nowPx/nowAt 现价和时间（'MM-DD HH:MM:SS'）。
+ * 点：{ i, label, tick, mine, base, up, down, n? }，n = 第几次换车。
+ */
+export function toNowSeries(result, day, dailyByCode, nowPx, nowAt = '') {
+  if (!result || result.error || !result.points?.length || !result.legs?.length) return [];
+  const md = (d) => String(d).slice(5, 10);
+  const pts = [];
+  const add = (p) => {
+    const mine = Math.round(p.mine * 100) / 100;
+    const base = Math.round(p.base * 100) / 100;
+    pts.push({ ...p, i: pts.length, mine, base, up: [base, Math.max(base, mine)], down: [Math.min(base, mine), base] });
+  };
+  const last = result.points[result.points.length - 1];
+  for (const l of result.legs) {
+    const at = result.points.find((p) => p.ts >= l.ts) || last;
+    const after = l.x >= 240;
+    add({ label: `${md(day)} ${after ? '盘后' : minuteLabel(l.x)} ${CIRCLED_N(l.n)}`, tick: md(day), mine: after ? last.mine : at.mine, base: after ? last.base : at.base, n: l.n });
+  }
+  if (!(result.legs[result.legs.length - 1].x >= 240)) add({ label: `${md(day)} 收盘`, tick: md(day), mine: last.mine, base: last.base });
+  const value = (px) => {
+    let val = result.endCash || 0;
+    for (const [c, n] of Object.entries(result.endHold || {})) {
+      if (!(px[c] > 0)) return null;
+      val += n * px[c];
+    }
+    if (!(px[result.startCode] > 0)) return null;
+    return { mine: val - result.v0, base: result.startShares * px[result.startCode] - result.v0 };
+  };
+  const byDate = {};
+  for (const [c, rows] of Object.entries(dailyByCode || {})) {
+    for (const [d, px] of rows || []) (byDate[d] ||= {})[c] = Number(px);
+  }
+  const dates = Object.keys(byDate).filter((d) => d > day).sort();
+  for (const d of dates) {
+    const v = value(byDate[d]);
+    if (v) add({ label: `${md(d)} 收盘`, tick: md(d), ...v });
+  }
+  const nowDay = String(nowAt).slice(0, 5);
+  const v = nowPx ? value(Object.fromEntries(Object.entries(nowPx).map(([c, x]) => [c, Number(x)]))) : null;
+  if (v && !(nowDay && pts.length && pts[pts.length - 1].tick === nowDay && /收盘/.test(pts[pts.length - 1].label) && dates.includes(`${day.slice(0, 4)}-${nowDay}`))) {
+    add({ label: `${nowAt ? nowAt.slice(0, 11) : ''} 现在`.trim(), tick: nowDay || '现在', ...v, now: true });
+  }
+  return pts;
+}
+
+const CIRCLED_N = (n) => '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'[n - 1] || `(${n})`;
+
 // 5 秒价在买一/卖一之间来回跳，画曲线前按分钟取均价（点落在该分钟最后一笔的时刻）
 export function smoothSeries(series) {
   const out = [];

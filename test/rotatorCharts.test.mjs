@@ -239,3 +239,16 @@ test('pnlToNow: after-hours switch shows its effect at today\'s price', async ()
   assert.deepEqual(n.legs, [100]);
   assert.equal(pnlToNow(r, { A: 2.0 }), null);
 });
+
+test('toNowSeries: switch points, daily closes, then now', async () => {
+  const { toNowSeries } = await import('../src/pages/rotator/rotatorCharts.js');
+  const t = (hm) => shanghaiTs('2026-12-01', hm);
+  const seriesByCode = { A: [[t('09:30'), 2.0], [t('14:00'), 2.0], [t('15:00'), 2.0]], B: [[t('09:30'), 2.0], [t('14:00'), 2.0], [t('15:00'), 2.05]] };
+  const r = rotationPortfolio({ seriesByCode, startCode: 'A', startShares: 1000, switches: [{ ts: t('14:00'), buyCode: 'B', sellPx: 2.0, buyPx: 2.0, buyShares: 1000 }] });
+  const pts = toNowSeries(r, '2026-12-01', { A: [['2026-12-02', 2.0]], B: [['2026-12-02', 2.1]] }, { A: 2.0, B: 2.2 }, '12-03 13:30:00');
+  assert.deepEqual(pts.map((p) => p.tick), ['12-01', '12-01', '12-02', '12-03']);
+  assert.equal(pts[0].n, 1);
+  assert.deepEqual(pts.map((p) => p.mine), [0, 50, 100, 200]);
+  assert.ok(pts[3].now);
+  assert.equal(pts[3].label, '12-03 13:30 现在');
+});
