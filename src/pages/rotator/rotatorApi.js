@@ -1,6 +1,19 @@
 import { apiUrl } from '../../app/apiBase.js';
 import { loadCloudSession } from '../../app/authSession.js';
 
+// 轮动池：纳指100（ndx，默认，旧接口行为）/ 标普500（sp500，第二个影子实例）。所有接口都带 ?pool=。
+export const ROTATOR_POOLS = [{ key: 'ndx', label: '纳指100' }, { key: 'sp500', label: '标普500' }];
+const POOL_STORE = 'aidca.rotator.pool.v1';
+export const normPool = (p) => (p === 'sp500' ? 'sp500' : 'ndx');
+export function loadPool() { try { return normPool(localStorage.getItem(POOL_STORE)); } catch { return 'ndx'; } }
+export function savePool(p) { try { localStorage.setItem(POOL_STORE, normPool(p)); } catch { /* 隐私模式 */ } }
+// 本机缓存的 key：纳指沿用原 key（旧数据不丢），其它池加后缀
+export const poolStoreKey = (base, pool) => (normPool(pool) === 'ndx' ? base : `${base}.${normPool(pool)}`);
+export function rotatorPath(path, pool, params = {}) {
+  const qs = new URLSearchParams({ ...params, pool: normPool(pool) });
+  return `${path}?${qs}`;
+}
+
 export function authHeaders(extra = {}) {
   const headers = { Accept: 'application/json', ...extra };
   const s = loadCloudSession();
@@ -8,9 +21,8 @@ export function authHeaders(extra = {}) {
   return headers;
 }
 
-export async function getSeries(day, codes, signal) {
-  const qs = new URLSearchParams({ day, codes: codes.join(',') });
-  const res = await fetch(apiUrl(`/api/rotator/series?${qs}`), {
+export async function getSeries(day, codes, signal, pool = 'ndx') {
+  const res = await fetch(apiUrl(rotatorPath('/api/rotator/series', pool, { day, codes: codes.join(',') })), {
     method: 'GET', headers: authHeaders(), credentials: 'same-origin', redirect: 'manual', signal, cache: 'no-store'
   });
   const json = await res.json().catch(() => ({}));
@@ -19,9 +31,8 @@ export async function getSeries(day, codes, signal) {
 }
 
 // 换车那天之后每个交易日的收盘价：{ code: [['YYYY-MM-DD', close], ...] }
-export async function getDaily(from, codes, signal) {
-  const qs = new URLSearchParams({ from, codes: codes.join(',') });
-  const res = await fetch(apiUrl(`/api/rotator/daily?${qs}`), {
+export async function getDaily(from, codes, signal, pool = 'ndx') {
+  const res = await fetch(apiUrl(rotatorPath('/api/rotator/daily', pool, { from, codes: codes.join(',') })), {
     method: 'GET', headers: authHeaders(), credentials: 'same-origin', redirect: 'manual', signal, cache: 'no-store'
   });
   const json = await res.json().catch(() => ({}));
@@ -42,8 +53,8 @@ export async function recognizeTrades(file) {
 }
 
 // 换车收益记录存到账户里（换设备也在）：{ 'YYYY-MM-DD': { startCode, startShares, switches, updatedAt } }
-export async function getSwitchDays(signal) {
-  const res = await fetch(apiUrl('/api/rotator/switch-days'), {
+export async function getSwitchDays(signal, pool = 'ndx') {
+  const res = await fetch(apiUrl(rotatorPath('/api/rotator/switch-days', pool)), {
     method: 'GET', headers: authHeaders(), credentials: 'same-origin', redirect: 'manual', signal, cache: 'no-store'
   });
   const json = await res.json().catch(() => ({}));
@@ -51,8 +62,8 @@ export async function getSwitchDays(signal) {
   return json?.days && typeof json.days === 'object' ? json.days : {};
 }
 
-export async function putSwitchDay(day, rec) {
-  const res = await fetch(apiUrl('/api/rotator/switch-days'), {
+export async function putSwitchDay(day, rec, pool = 'ndx') {
+  const res = await fetch(apiUrl(rotatorPath('/api/rotator/switch-days', pool)), {
     method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), credentials: 'same-origin', redirect: 'manual',
     body: JSON.stringify({ day, rec })
   });
@@ -62,8 +73,8 @@ export async function putSwitchDay(day, rec) {
 }
 
 // 收盘合成分实盘表现（close_composite.py → composite_perf.json）
-export async function getComposite(signal) {
-  const res = await fetch(apiUrl('/api/rotator/composite'), {
+export async function getComposite(signal, pool = 'ndx') {
+  const res = await fetch(apiUrl(rotatorPath('/api/rotator/composite', pool)), {
     method: 'GET', headers: authHeaders(), credentials: 'same-origin', redirect: 'manual', signal, cache: 'no-store'
   });
   const json = await res.json().catch(() => ({}));

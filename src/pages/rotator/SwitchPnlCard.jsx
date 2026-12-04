@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import { Pencil, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button.jsx';
-import { getDaily, getSeries, getSwitchDays, putSwitchDay } from './rotatorApi.js';
+import { getDaily, getSeries, getSwitchDays, poolStoreKey, putSwitchDay } from './rotatorApi.js';
 import ImportPanel from './ImportPanel.jsx';
 import { minuteLabel, pnlToNow, priceAt, rotationPortfolio, shanghaiTs, shortName, toNowSeries } from './rotatorCharts.js';
 
@@ -22,10 +22,12 @@ function todayShanghai() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
 }
 
-function loadDays() {
+// 纳指沿用原 key；标普等其它池各存一份（poolStoreKey 加后缀），旧版迁移只对纳指
+function loadDays(pool = 'ndx') {
   try {
-    const days = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    const days = JSON.parse(localStorage.getItem(poolStoreKey(STORE_KEY, pool)) || 'null');
     if (days && typeof days === 'object') return days;
+    if (pool !== 'ndx') return {};
     const old = JSON.parse(localStorage.getItem(OLD_KEY) || '[]');
     const out = {};
     for (const r of Array.isArray(old) ? old : []) {
@@ -42,9 +44,9 @@ function loadDays() {
   }
 }
 
-function storeDays(days) {
+function storeDays(days, pool = 'ndx') {
   const keep = Object.keys(days).sort().reverse().slice(0, MAX_DAYS);
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(Object.fromEntries(keep.map((k) => [k, days[k]])))); } catch { /* 隐私模式 */ }
+  try { localStorage.setItem(poolStoreKey(STORE_KEY, pool), JSON.stringify(Object.fromEntries(keep.map((k) => [k, days[k]])))); } catch { /* 隐私模式 */ }
 }
 
 const yuan = (v) => Math.round(Math.abs(v)).toLocaleString('zh-CN');
@@ -256,8 +258,8 @@ function SwitchForm({ draft, setDraft, fromCode, pool, nameOf, marketSell, marke
   );
 }
 
-export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps = 0 }) {
-  const [days, setDays] = useState(loadDays);
+export default function SwitchPnlCard({ pool, poolKey = 'ndx', quotes = [], holding = '', commBps = 0 }) {
+  const [days, setDays] = useState(() => loadDays(poolKey));
   const [day, setDay] = useState(todayShanghai);
   const [draft, setDraft] = useState(null);
   const [view, setView] = useState(0);
@@ -269,27 +271,27 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
   // 打开时拉账户里的记录：每天按 updatedAt 新的为准；只在本机有的（旧记录）顺手传上去
   useEffect(() => {
     const ctrl = new AbortController();
-    getSwitchDays(ctrl.signal).then((remote) => {
+    getSwitchDays(ctrl.signal, poolKey).then((remote) => {
       setDays((local) => {
         const merged = { ...local };
         for (const [d, r] of Object.entries(remote)) {
           if (!local[d] || Number(r?.updatedAt || 0) >= Number(local[d]?.updatedAt || 0)) merged[d] = r;
         }
         for (const [d, r] of Object.entries(local)) {
-          if (!remote[d] || Number(r?.updatedAt || 0) > Number(remote[d]?.updatedAt || 0)) putSwitchDay(d, r).catch(() => {});
+          if (!remote[d] || Number(r?.updatedAt || 0) > Number(remote[d]?.updatedAt || 0)) putSwitchDay(d, r, poolKey).catch(() => {});
         }
-        storeDays(merged);
+        storeDays(merged, poolKey);
         return merged;
       });
       setSync('ok');
     }).catch((e) => { if (e?.name !== 'AbortError') setSync('fail'); });
     return () => ctrl.abort();
-  }, []);
+  }, [poolKey]);
 
   function pushDay(d, r) {
     clearTimeout(timers.current[d]);
     timers.current[d] = setTimeout(() => {
-      putSwitchDay(d, r).then(() => setSync('ok')).catch(() => setSync('fail'));
+      putSwitchDay(d, r, poolKey).then(() => setSync('ok')).catch(() => setSync('fail'));
     }, 800);
   }
 
@@ -303,7 +305,7 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
     const r = { ...rec, ...next, updatedAt: Date.now() };
     const all = { ...days, [day]: r };
     setDays(all);
-    storeDays(all);
+    storeDays(all, poolKey);
     pushDay(day, r);
   }
 
@@ -326,7 +328,7 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
     setErr('');
     const chunks = [];
     for (let i = 0; i < codes.length; i += 4) chunks.push(codes.slice(i, i + 4));
-    Promise.all(chunks.map((c) => getSeries(day, c, ctrl.signal)))
+    Promise.all(chunks.map((c) => getSeries(day, c, ctrl.signal, poolKey)))
       .then((parts) => setCache((m) => {
         const next = { ...m };
         for (const c of codes) next[`${day}|${c}`] = parts.find((p) => p[c])?.[c] || [];
@@ -334,7 +336,7 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
       }))
       .catch((e) => { if (e?.name !== 'AbortError') setErr(e?.message || '读取行情失败'); });
     return () => ctrl.abort();
-  }, [day, missingKey]);
+  }, [day, missingKey, poolKey]);
 
   const seriesByCode = useMemo(() => Object.fromEntries(needed.map((c) => [c, cache[`${day}|${c}`] || []])), [needed.join(','), cache, day]); // eslint-disable-line react-hooks/exhaustive-deps
   const loading = missing.length > 0;
@@ -361,7 +363,7 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
     const r = { startCode: plan.startCode, startShares: String(plan.startShares), switches: plan.switches.map((x, i) => ({ ...x, id: String(base + i) })), updatedAt: base };
     const all = { ...days, [d]: r };
     setDays(all);
-    storeDays(all);
+    storeDays(all, poolKey);
     pushDay(d, r);
     setDay(d);
     setDraft(null);
@@ -386,9 +388,9 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
     if (!dailyCodes) return undefined;
     const key = `${day}|${dailyCodes}`;
     const ctrl = new AbortController();
-    getDaily(day, dailyCodes.split(','), ctrl.signal).then((series) => setDaily({ key, series })).catch(() => {});
+    getDaily(day, dailyCodes.split(','), ctrl.signal, poolKey).then((series) => setDaily({ key, series })).catch(() => {});
     return () => ctrl.abort();
-  }, [day, dailyCodes]);
+  }, [day, dailyCodes, poolKey]);
   const nowPts = useMemo(() => (toNow && daily.key === `${day}|${dailyCodes}` ? toNowSeries(result, day, daily.series, nowPx, nowAt) : []),
     [toNow, daily, day, dailyCodes, result, nowPx, nowAt]);
   const nowSpan = `${day.slice(5)} → ${nowAt ? nowAt.slice(0, 11) : '现在'}`;
@@ -397,7 +399,7 @@ export default function SwitchPnlCard({ pool, quotes = [], holding = '', commBps
   return (
     <div className="space-y-3">
       <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
-        <ImportPanel day={day} pool={pool} onApply={applyImport} />
+        <ImportPanel day={day} pool={pool} poolKey={poolKey} onApply={applyImport} />
         <div className="mt-3 grid grid-cols-[1fr_1fr] gap-2 sm:grid-cols-[10rem_1fr_8rem]">
           <Field label="日期" className="col-span-2 sm:col-span-1">
             <input type="date" className={inputCls} value={day} onChange={(e) => { setDay(e.target.value); setDraft(null); setView(0); }} />

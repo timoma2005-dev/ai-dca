@@ -1,16 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
 import { ImageUp } from 'lucide-react';
 import { Button } from '../../components/ui/button.jsx';
-import { getSeries, recognizeTrades } from './rotatorApi.js';
+import { getSeries, poolStoreKey, recognizeTrades } from './rotatorApi.js';
 import { shortName } from './rotatorCharts.js';
 import { planImport } from './tradeImport.js';
 
 // 换车收益：上传券商「历史成交 / 当日成交」截图 → 预览换车 → 填进这一天
 const ALIAS_KEY = 'aidca.rotator.alias.v1';
-const loadAlias = () => { try { return JSON.parse(localStorage.getItem(ALIAS_KEY) || '{}') || {}; } catch { return {}; } };
+const loadAlias = (pool) => { try { return JSON.parse(localStorage.getItem(poolStoreKey(ALIAS_KEY, pool)) || '{}') || {}; } catch { return {}; } };
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩';
 
-export default function ImportPanel({ day, pool, onApply }) {
+export default function ImportPanel({ day, pool, poolKey = 'ndx', onApply }) {
   const fileRef = useRef(null);
   const [state, setState] = useState({ status: 'idle', msg: '' });
   const [src, setSrc] = useState(null);
@@ -33,8 +33,8 @@ export default function ImportPanel({ day, pool, onApply }) {
       const codes = pool.map((r) => r.code);
       const chunks = [];
       for (let i = 0; i < codes.length; i += 4) chunks.push(codes.slice(i, i + 4));
-      const parts = await Promise.all(chunks.map((c) => getSeries(d, c)));
-      setFixed(loadAlias());
+      const parts = await Promise.all(chunks.map((c) => getSeries(d, c, undefined, poolKey)));
+      setFixed(loadAlias(poolKey));
       setSrc({ rows, ocrWarnings: warnings, series: Object.assign({}, ...parts), day: d });
       setState({ status: 'idle', msg: '' });
     } catch (err) {
@@ -43,8 +43,8 @@ export default function ImportPanel({ day, pool, onApply }) {
   }
 
   function apply() {
-    const alias = { ...loadAlias(), ...Object.fromEntries(plan.names.map((n) => [n.name, n.code])) };
-    try { localStorage.setItem(ALIAS_KEY, JSON.stringify(alias)); } catch { /* 隐私模式 */ }
+    const alias = { ...loadAlias(poolKey), ...Object.fromEntries(plan.names.map((n) => [n.name, n.code])) };
+    try { localStorage.setItem(poolStoreKey(ALIAS_KEY, poolKey), JSON.stringify(alias)); } catch { /* 隐私模式 */ }
     onApply({ ...plan, day: plan.day || src.day });
     setSrc(null);
   }

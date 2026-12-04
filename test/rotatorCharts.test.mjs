@@ -252,3 +252,9 @@ test('toNowSeries: switch points, daily closes, then now', async () => {
   assert.ok(pts[3].now);
   assert.equal(pts[3].label, '12-03 13:30 现在');
 });
+
+test('shortName strips 标普500 pool names to the fund house', () => {
+  assert.equal(shortName('标普500ETF博时', '513500'), '博时');
+  assert.equal(shortName('标普500ETF南方', '513650'), '南方');
+  assert.equal(shortName('纳指ETF汇添富', '159660'), '汇添富');
+});

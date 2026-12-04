@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { deviationBars, emptyHint, inLunch, quoteRows, shanghaiDay } from './rotatorCharts.js';
+import { poolStoreKey } from './rotatorApi.js';
 
 const LAST_KEY = 'aidca.rotator.lastbars.v1';
-function loadLast() { try { return JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { return null; } }
+function loadLast(pool) { try { return JSON.parse(localStorage.getItem(poolStoreKey(LAST_KEY, pool)) || 'null'); } catch { return null; } }
 
 const pct = (bps, d = 2) => `${bps > 0 ? '+' : bps < 0 ? '−' : ''}${Math.abs(bps / 100).toFixed(d)}%`;
 const chgText = (v) => (v === null || v === undefined ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`);
@@ -33,13 +34,13 @@ function Summary({ bars, holding, cheapest, gap, enter }) {
 // 午休时后端只剩上午最后一笔留档；万一也没有，就用本机记下的上午最后一次有效数据
 export default function DeviationBars(props) {
   const live = deviationBars(props.rows).length > 0;
-  const { rows, cheapest, gap, at } = props;
+  const { rows, cheapest, gap, at, pool } = props;
   useEffect(() => {
     if (!live) return;
-    try { localStorage.setItem(LAST_KEY, JSON.stringify({ day: shanghaiDay(), rows, cheapest, gap, at })); } catch { /* 隐私模式 */ }
-  }, [live, rows, cheapest, gap, at]);
+    try { localStorage.setItem(poolStoreKey(LAST_KEY, pool), JSON.stringify({ day: shanghaiDay(), rows, cheapest, gap, at })); } catch { /* 隐私模式 */ }
+  }, [live, rows, cheapest, gap, at, pool]);
   const lunch = inLunch();
-  const last = !live && lunch ? loadLast() : null;
+  const last = !live && lunch ? loadLast(pool) : null;
   const use = last?.day === shanghaiDay() ? { ...props, ...last } : props;
   return <Bars {...use} lunch={lunch} />;
 }

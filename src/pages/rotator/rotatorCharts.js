@@ -1,6 +1,6 @@
 // 日内轮动图表的纯计算：溢价偏离条形图 + 换车收益曲线。
 
-const SHORT_NAME_RE = /纳斯达克100|纳斯达克|纳指100|纳指|纳100|ETF|QDII|LOF/g;
+const SHORT_NAME_RE = /纳斯达克100|纳斯达克|纳指100|纳指|纳100|标普500|标普|ETF|QDII|LOF/g;
 
 export function shortName(name, code = '') {
   const s = String(name || '').replace(SHORT_NAME_RE, '').trim();
