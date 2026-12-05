@@ -100,3 +100,15 @@ test('雷达预告：评分与正式同源，隐藏行只给份额状态，买�
   assert.deepEqual(Object.keys(t.series.etfs), ['A']);
   assert.equal(t.series.etfs.A.premium, undefined);
 });
+
+test('switch guide: sp500 pool uses daily premium file shape', async () => {
+  const { buildSwitchGuide, normalizeGuidePool } = await import('../src/demo/teaser.js');
+  assert.equal(normalizeGuidePool('sp500'), 'sp500');
+  assert.equal(normalizeGuidePool(''), 'ndx');
+  const history = Array.from({ length: 70 }, (_, i) => ({ date: `2026-09-${String(i).padStart(2, '0')}`, premiums: { 513500: 9 + (i % 3) * 0.1, 513650: 8 } }));
+  const guide = buildSwitchGuide({ date: '2026-12-03', etfs: [{ code: '513500', name: '博时标普500ETF(QDII)', premium: 10.2 }, { code: '513650', name: '南方标普500ETF(QDII)', premium: 8.7 }], premiumHistory: history }, null);
+  assert.deepEqual(guide.codes, ['513500', '513650']);
+  assert.equal(guide.win[60].days, 60);
+  assert.equal(guide.win[60].basis, 'daily');
+  assert.ok(guide.win[60].pairs['513500-513650'][0] > 0.9);
+});

@@ -435,8 +435,8 @@ export async function loadSwitchConfigFromWorker() {
 }
 
 /** 换基引导页统计：12 只纳指 ETF 今日溢价、近 60/120/180 天相对同类的平时偏离与两两价差分位。 */
-export async function loadSwitchGuide() {
-  const payload = await requestSwitch('/switch/guide', { method: 'GET' });
+export async function loadSwitchGuide(pool = 'ndx') {
+  const payload = await requestSwitch(pool === 'sp500' ? '/switch/guide?pool=sp500' : '/switch/guide', { method: 'GET' });
   return payload?.data || null;
 }
 

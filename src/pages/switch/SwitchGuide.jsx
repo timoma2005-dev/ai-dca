@@ -45,8 +45,11 @@ function Word({ id, onTip }) {
 }
 
 function buildStorySteps(guide) {
-  const A = guide.today?.['513100'] != null ? '513100' : guide.codes?.[0];
-  const B = guide.today?.['159513'] != null ? '159513' : guide.codes?.[1];
+  const sp = guide.pool === 'sp500';
+  const prefA = sp ? '513500' : '513100';
+  const prefB = sp ? '513650' : '159513';
+  const A = guide.today?.[prefA] != null ? prefA : guide.codes?.[0];
+  const B = guide.today?.[prefB] != null && prefB !== A ? prefB : guide.codes?.find((code) => code !== A);
   const nA = guide.names?.[A] || A;
   const nB = guide.names?.[B] || B;
   const pa = Number(guide.today?.[A]);
@@ -56,7 +59,7 @@ function buildStorySteps(guide) {
   return {
     A, B, nA, nB,
     steps: [
-      { a: 100, b: 100, ca: '', cb: '', ea: '篮子里真值 100 元', eb: '篮子里真值 100 元', t: <>这两只基金装的是<b>同一篮子</b>纳斯达克股票，篮子里的东西真值 100 元。</> },
+      { a: 100, b: 100, ca: '', cb: '', ea: '篮子里真值 100 元', eb: '篮子里真值 100 元', t: <>这两只基金装的是<b>同一篮子</b>{sp ? '标普500' : '纳斯达克'}股票，篮子里的东西真值 100 元。</> },
       { a: 100 + pa, b: 100 + pb, ca: pa >= pb ? 'hi' : 'lo', cb: pa >= pb ? 'lo' : 'hi', ea: `多付 ${pa.toFixed(2)} 元`, eb: `多付 ${pb.toFixed(2)} 元`, t: (onTip) => <>可在市场上买，今天{nA}要 <b>{(100 + pa).toFixed(2)} 元</b>，{nB}要 <b>{(100 + pb).toFixed(2)} 元</b>。多付的那部分叫 <Word id="premium" onTip={onTip} />。</> },
       { a: 100 + pa, b: 100 + pb, ca: pa >= pb ? 'hi' : 'lo', cb: pa >= pb ? 'lo' : 'hi', ea: stat.m >= 0 ? '平时就贵' : '平时就便宜', eb: stat.m >= 0 ? '平时就便宜' : '平时就贵', t: <>但{nA}和{nB}之间<b>一直</b>有差距：近 60 天，两家中间值差 <b>{fmtPct(stat.m)}</b>。今天差 {fmtPct(gap)}，{Math.abs(gap - stat.m) < 0.5 ? '跟平时差不多' : gap > stat.m ? '比平时多' : '比平时少'}。</> },
       { a: 100 + pa, b: 100 + pb, ca: pa >= pb ? 'hi' : 'lo', cb: pa >= pb ? 'lo' : 'hi', ea: '差得比平时多 → 卖', eb: '→ 买', t: <>所以不是看谁贵就换，而是等两家<b>差得比平时多很多</b>时，卖贵的买便宜的；等差回到比平时少，再换回来。赚的是这一来一回。</> }

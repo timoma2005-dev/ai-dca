@@ -30,6 +30,8 @@ import { buildTransactionId, normalizeTransaction } from '../../app/holdingsLedg
 import { readCurrentHoldingTransactions } from '../../app/holdingTransactionsSync.js';
 import { persistHoldingTransactionMutation } from '../../app/holdingTransactionMutations.js';
 import { SwitchAnswerDialog } from './SwitchAnswerDialog.jsx';
+import SegmentedControl from '../../components/arc/segmented-control/segmented-control.jsx';
+import { SWITCH_POOLS, readSwitchPool, switchRulePool, writeSwitchPool } from './switchPool.js';
 import {
   availableShares,
   buildFlippedRule,
@@ -196,7 +198,9 @@ export function SwitchStrategyBoardExperience({ onOpenBacktest, onOpenQuickTrade
   const [channelMap] = useState(() => readSwitchRuleChannelMap());
   const [busyRuleId, setBusyRuleId] = useState('');
   const [testingRuleId, setTestingRuleId] = useState('');
-  const [guide, setGuide] = useState(null);
+  const [pool, setPool] = useState(() => readSwitchPool());
+  const [guides, setGuides] = useState({});
+  const guide = demoActive ? (pool === 'ndx' ? SWITCH_GUIDE_DEMO : null) : (guides[pool] || null);
   // 新建方案：有引导数据时进入「换基引导」全页流程，保存后回到方案列表；没有数据时退回老弹窗
   const [creating, setCreating] = useState(false); // false | 'guide' | 'legacy'
   const [flip, setFlip] = useState('');
@@ -215,11 +219,17 @@ export function SwitchStrategyBoardExperience({ onOpenBacktest, onOpenQuickTrade
 
   // 换基引导（看懂溢价 / 价差 / 平时，再一步建方案）：演示模式用固定快照，登录用户取实时统计
   useEffect(() => {
-    if (demoActive) { setGuide(SWITCH_GUIDE_DEMO); return undefined; }
+    if (demoActive || guides[pool]) return undefined;
     let alive = true;
-    loadSwitchGuide().then((data) => { if (alive && data?.win) setGuide(data); }).catch(() => {});
+    loadSwitchGuide(pool).then((data) => { if (alive && data?.win) setGuides((current) => ({ ...current, [pool]: { ...data, pool } })); }).catch(() => {});
     return () => { alive = false; };
-  }, [demoActive]);
+  }, [demoActive, pool, guides]);
+
+  const selectPool = useCallback((next) => {
+    setPool(next);
+    writeSwitchPool(next);
+    setKeyword('');
+  }, []);
 
   useEffect(() => {
     Promise.all([
@@ -247,10 +257,17 @@ export function SwitchStrategyBoardExperience({ onOpenBacktest, onOpenQuickTrade
     });
   }, []);
 
-  const rules = useMemo(
+  const allRules = useMemo(
     () => (config.rules || []).filter((rule) => (rule.benchmarkCodes || []).length || (rule.enabledCodes || []).length),
     [config]
   );
+  const poolCounts = useMemo(() => allRules.reduce((acc, rule) => {
+    const key = switchRulePool(rule);
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {}), [allRules]);
+  const viewPool = demoActive ? 'ndx' : pool;
+  const rules = useMemo(() => allRules.filter((rule) => switchRulePool(rule) === viewPool), [allRules, viewPool]);
   const rows = useMemo(() => buildSwitchBoardRows({ rules }, snapshot, { channelsByRuleId: channelMap }), [rules, snapshot, channelMap]);
 
   const visibleRows = useMemo(() => filterSwitchBoardRows(rows, keyword), [rows, keyword]);
@@ -559,6 +576,7 @@ export function SwitchStrategyBoardExperience({ onOpenBacktest, onOpenQuickTrade
             onClose={() => { setCreating(false); backToTop(); }}
             onSave={(payload) => { handleSaveRule(payload); setCreating(false); setKeyword(''); backToTop(); }}
             existingRules={config.rules || []}
+            pool={pool}
           />
         ) : (
         <SwitchGuide
@@ -577,6 +595,19 @@ export function SwitchStrategyBoardExperience({ onOpenBacktest, onOpenQuickTrade
   return (
     <div className="space-y-3 sm:space-y-4" ref={rootRef} style={{ scrollMarginTop: 76 }}>
       {demoActive ? <SwitchDemoTeaserCard onUpgrade={featureDemo?.onUpgrade} /> : null}
+      {!demoActive ? (
+        <SegmentedControl
+          className="w-full sm:w-auto"
+          fullWidth
+          label="换基标的池"
+          value={pool}
+          onValueChange={selectPool}
+          options={SWITCH_POOLS.map((item) => ({
+            value: item.id,
+            label: <span>{item.label}{poolCounts[item.id] ? <span className="ml-1 text-xs opacity-60">{poolCounts[item.id]}</span> : null}</span>
+          }))}
+        />
+      ) : null}
       {!demoActive && rows.length === 0 ? <FollowAlongHint flow="switch" text="第一次用？跟着做，约 1 分钟设好一个切换提醒" /> : null}
       {entryPrompt ? (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-sm text-slate-700">
@@ -668,6 +699,7 @@ export function SwitchStrategyBoardExperience({ onOpenBacktest, onOpenQuickTrade
         onClose={() => setModalOpen(false)}
         onSave={handleSaveRule}
         existingRules={config.rules || []}
+        pool={pool}
       />
     </div>
   );

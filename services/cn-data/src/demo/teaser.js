@@ -339,7 +339,7 @@ const round2 = (value) => (Number.isFinite(value) ? Math.round(value * 100) / 10
 
 export function shortEtfName(name = '') {
   const text = String(name || '').trim();
-  return text.replace(/^(纳指(100)?|纳斯达克(100)?)ETF/, '') || text;
+  return text.replace(/^(纳指(100)?|纳斯达克(100)?|标普(500)?)ETF/, '') || text;
 }
 
 // 分钟线统计（scripts/switch-guide/build_minute_guide.py 每晚生成）：有就用分钟口径覆盖日线的 rel / pairs，缺的代码仍用日线。
@@ -354,6 +354,23 @@ export function readMinuteGuide(now = Date.now()) {
     minuteGuideCache = { at: now, data: null };
   }
   return minuteGuideCache.data;
+}
+
+// 标普500 池（scripts/switch-guide/build_sp500_daily_guide.py 每晚生成，日线口径，与雷达同形）。
+const SP500_GUIDE_FILE = process.env.SWITCH_GUIDE_SP500_FILE || '/var/lib/ai-dca-cn-data/switch-guide-sp500.json';
+let sp500GuideCache = { at: 0, data: null };
+export function normalizeGuidePool(value) {
+  return String(value || '').trim().toLowerCase() === 'sp500' ? 'sp500' : 'ndx';
+}
+export function readSp500Guide(now = Date.now()) {
+  if (sp500GuideCache.data && now - sp500GuideCache.at < 10 * 60 * 1000) return sp500GuideCache.data;
+  try {
+    const parsed = JSON.parse(readFileSync(SP500_GUIDE_FILE, 'utf8'));
+    sp500GuideCache = { at: now, data: Array.isArray(parsed?.etfs) ? parsed : null };
+  } catch {
+    sp500GuideCache = { at: now, data: null };
+  }
+  return sp500GuideCache.data;
 }
 
 export function buildSwitchGuide(data, minute = null) {
@@ -420,6 +437,12 @@ export async function handleSwitchGuideRoute(method, url, headers, { fetchImpl =
   if (url.pathname !== GUIDE_PATH) return null;
   if (method !== 'GET') return { status: 405, body: { ok: false, error: 'Method not allowed' } };
   requireUser(headers, url);
+  if (normalizeGuidePool(url.searchParams.get('pool')) === 'sp500') {
+    const sp = readSp500Guide(now);
+    const guide = sp ? buildSwitchGuide(sp, null) : null;
+    if (!guide) return { status: 503, body: { ok: false, code: 'GUIDE_UNAVAILABLE', error: '标普500溢价数据暂不可用' } };
+    return { body: { ok: true, data: { ...guide, pool: 'sp500' } }, headers: { 'Cache-Control': 'private, max-age=300' } };
+  }
   let data;
   try {
     data = await loadRadar({ fetchImpl, now });

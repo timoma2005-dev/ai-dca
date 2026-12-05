@@ -5,6 +5,7 @@ import { Field, TextInput, cx, primaryButtonClass, secondaryButtonClass } from '
 import { resolveCnFundName } from '../markets/marketsCatalog.js';
 import { Phrase } from '../../components/detent/phrase/Phrase.jsx';
 import { buildDefaultSwitchRuleName, validateSwitchRuleName } from './switchRuleName.js';
+import { SWITCH_POOL_DEFAULT_PAIR } from './switchPool.js';
 
 const CODE_PATTERN = /^\d{6}$/;
 
@@ -91,7 +92,8 @@ export function SwitchStrategyRuleModal({
   onSave,
   onSubmit,
   existingRules = [],
-  inline = false
+  inline = false,
+  pool = 'ndx'
 }) {
   const activeRow = row || initialRule;
   const isEditing = Boolean(activeRow?.id);
@@ -149,22 +151,23 @@ export function SwitchStrategyRuleModal({
     );
     if (r && r.id) {
       setName(r.name && r.name !== '未命名方案' ? r.name : '');
-      setHighCode(codesForClass(sourceRule, r, 'H').join(', ') || '159632');
-      setLowCode(codesForClass(sourceRule, r, 'L').join(', ') || '513100');
+      setHighCode(codesForClass(sourceRule, r, 'H').join(', ') || SWITCH_POOL_DEFAULT_PAIR[pool === 'sp500' ? 'sp500' : 'ndx'][0]);
+      setLowCode(codesForClass(sourceRule, r, 'L').join(', ') || SWITCH_POOL_DEFAULT_PAIR[pool === 'sp500' ? 'sp500' : 'ndx'][1]);
       setLowerPct(Number.isFinite(Number(r.lowerPct ?? r.gauge?.lowerPct)) ? String(r.lowerPct ?? r.gauge.lowerPct) : '0.10');
       setUpperPct(Number.isFinite(Number(r.upperPct ?? r.gauge?.upperPct)) ? String(r.upperPct ?? r.gauge.upperPct) : '0.90');
       setHoldingSide(r.holdingSide === 'L' ? 'L' : 'H');
     } else {
       setName('');
-      setHighCode('159632');
-      setLowCode('513100');
-      autoNameRef.current = buildDefaultSwitchRuleName('159632', '513100');
+      const [defaultHigh, defaultLow] = SWITCH_POOL_DEFAULT_PAIR[pool === 'sp500' ? 'sp500' : 'ndx'];
+      setHighCode(defaultHigh);
+      setLowCode(defaultLow);
+      autoNameRef.current = buildDefaultSwitchRuleName(defaultHigh, defaultLow);
       setName(autoNameRef.current);
       setLowerPct('0.10');
       setUpperPct('0.90');
       setHoldingSide('H');
     }
-  }, [open, row, initialRule]);
+  }, [open, row, initialRule, pool]);
 
   const highCodes = useMemo(() => parseSwitchCodeList(highCode), [highCode]);
   const lowCodes = useMemo(() => parseSwitchCodeList(lowCode), [lowCode]);
