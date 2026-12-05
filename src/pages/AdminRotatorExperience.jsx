@@ -6,6 +6,7 @@ import DeviationBars from './rotator/DeviationBars.jsx';
 import SwitchPnlCard from './rotator/SwitchPnlCard.jsx';
 import HoldingSettings from './rotator/HoldingSettings.jsx';
 import LivePerf from './rotator/LivePerf.jsx';
+import WeeklyReversal from './rotator/WeeklyReversal.jsx';
 import { ROTATOR_POOLS, authHeaders, loadPool, rotatorPath, savePool } from './rotator/rotatorApi.js';
 
 // 日内轮动看板（adminRotator，SVIP 及以上）：cn 上腾讯行情源的 ratio_rotator 影子实例。
@@ -167,6 +168,7 @@ export default function AdminRotatorExperience() {
         : <DeviationBars key={`dev-${pool}`} pool={pool} rows={rows} quotes={data?.quotes} holding={holding} cheapest={st?.cheapest} gap={gap} enter={enter} at={clock(st?.updated_at)} />}
 
       {tab === 'live' ? <CloseAdvice close={data?.close} rows={rows} holding={holding} cheapest={st?.cheapest} gap={gap} /> : null}
+      {tab === 'live' ? <WeeklyReversal key={`wk-${pool}`} pool={pool} holding={savedCode} /> : null}
     </div>
   );
 }
