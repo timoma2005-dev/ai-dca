@@ -3,7 +3,7 @@
 import { deliverNotification } from './testDelivery.js';
 
 export const ROLE_NOTICE_PATH = '/internal/role-notice';
-const SITE = 'https://fast.freebacktrack.tech/home.html';
+const SITE = 'https://cn.freebacktrack.tech/home.html';
 const ROLE_LABEL = { vip: 'VIP', svip: 'SVIP' };
 const VIP_FEATURES = [
   '行情中心：纳指 / 标普 QDII 实时溢价与偏离',

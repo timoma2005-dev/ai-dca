@@ -126,6 +126,33 @@ export async function fetchHoldingSnapshots(codes, {bucketKindByCode = {}, today
   }
   return result;
 }
+function normalizeDate(rawValue = '') {
+  const text = String(rawValue ?? '').trim().replace(/[一]/g, '-');
+  const separated = text.match(/(20\d{2})[./-](\d{1,2})[./-](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (separated) {
+    const [, year, month, day, hour, minute, second] = separated;
+    const date = [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
+    if (!hour || !minute) {
+      return date;
+    }
+
+    return `${date} ${hour.padStart(2, '0')}:${minute.padStart(2, '0')}:${(second || '00').padStart(2, '0')}`;
+  }
+
+  const compact = text.match(/(20\d{2})(\d{2})(\d{2})(?:\s?(\d{2}):?(\d{2}):?(\d{2}))?/);
+  if (compact) {
+    const [, year, month, day, hour, minute, second] = compact;
+    const date = `${year}-${month}-${day}`;
+    if (!hour || !minute || !second) {
+      return date;
+    }
+
+    return `${date} ${hour}:${minute}:${second}`;
+  }
+
+  return text;
+}
+
 async function fetchDanjuanNavHistoryRaw(code, fromDate, toDate) {
   const normalized = String(code || '').trim();
   if (!/^\d{6}$/.test(normalized)) {
@@ -161,7 +188,7 @@ async function fetchDanjuanNavHistoryRaw(code, fromDate, toDate) {
 
     let reachedBeforeRange = false;
     for (const row of rows) {
-      const date = String(row?.date || '').slice(0, 10);
+      const date = normalizeDate(row?.date || '').slice(0, 10);
       const nav = Number(row?.nav ?? row?.value);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
       if (date < fromDate) {

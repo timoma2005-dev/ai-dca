@@ -133,6 +133,22 @@ export function buildServerChan3MessagePayload(notification = {}) {
   };
 }
 
+const SERVERCHAN3_MAX_ATTEMPTS = 5;
+const SERVERCHAN3_RETRY_DELAYS_MS = [2000, 4000, 8000, 16000];
+
+function sc3Sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// cn 主机到 push.ft07.com 的 TCP 偶发 ETIMEDOUT（2026-10-16 实测）：
+// 只有底层网络错误可重试，HTTP 4xx（如 Invalid sendkey）直接抛错不重试。
+function isRetryableServerChan3Error(error) {
+  const cause = error && error.cause;
+  const code = cause && cause.code ? String(cause.code) : '';
+  if (['ETIMEDOUT', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EPIPE', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'].includes(code)) return true;
+  return /^fetch failed$/i.test(String((error && error.message) || '').trim());
+}
+
 export async function sendServerChan3Notification({ uid = '', sendKey = '', ...notification } = {}) {
   const normalizedUid = String(uid || '').trim();
   const normalizedSendKey = String(sendKey || '').trim();
@@ -147,22 +163,37 @@ export async function sendServerChan3Notification({ uid = '', sendKey = '', ...n
 
   const endpoint = `https://${encodeURIComponent(normalizedUid)}.push.ft07.com/send/${encodeURIComponent(normalizedSendKey)}.send`;
   const message = buildServerChan3MessagePayload(notification);
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams(message).toString()
-  });
-  const rawText = await response.text();
+  const body = new URLSearchParams(message).toString();
 
-  if (!response.ok) {
-    throw new Error(rawText || `Server酱³ 推送失败：状态 ${response.status}`);
+  let lastError = null;
+  for (let attempt = 1; attempt <= SERVERCHAN3_MAX_ATTEMPTS; attempt++) {
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded'
+        },
+        body
+      });
+      const rawText = await response.text();
+
+      if (!response.ok) {
+        throw new Error(rawText || `Server酱³ 推送失败：状态 ${response.status}`);
+      }
+
+      return {
+        channel: 'serverchan3',
+        status: 'delivered',
+        detail: (attempt > 1 ? `[重试${attempt}次后成功] ` : '') + (rawText || '已发送到 Server酱³')
+      };
+    } catch (error) {
+      lastError = error;
+      const retryable = isRetryableServerChan3Error(error);
+      if (!retryable || attempt >= SERVERCHAN3_MAX_ATTEMPTS) break;
+      const delay = SERVERCHAN3_RETRY_DELAYS_MS[attempt - 1] || 3000;
+      console.log(`[serverchan3] 第${attempt}次推送失败(${error.message})，${delay}ms后重试`);
+      await sc3Sleep(delay);
+    }
   }
-
-  return {
-    channel: 'serverchan3',
-    status: 'delivered',
-    detail: rawText || '已发送到 Server酱³'
-  };
+  throw lastError;
 }

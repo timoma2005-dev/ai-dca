@@ -3,7 +3,7 @@ import { fetchSwitchCollectorSnapshot } from './switchDryRun.js';
 import { deliverNotification } from './testDelivery.js';
 
 function buildSwitchAction(trigger, params) {
-  const detailUrl = `https://fast.freebacktrack.tech/markets?code=${trigger.fromCode}&source=switch-strategy`;
+  const detailUrl = `https://cn.freebacktrack.tech/home.html?tab=markets&code=${trigger.fromCode}&source=switch-strategy`;
   return { detailUrl, url: detailUrl, links: { web: detailUrl, app: '', miniProgram: '' }, target: 'fundSwitch', params };
 }
 
