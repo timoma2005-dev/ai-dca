@@ -156,6 +156,11 @@ export async function handleEmailUseAccount(db, account, body) {
   if (!email) {
     throw new HttpError(400, 'ACCOUNT_EMAIL_MISSING', '账号还没有绑定邮箱。');
   }
+  // 用户显式关闭过邮箱通知（enabled === false）时不覆盖：登录时的自动补绑不能违背明确 opt-out。
+  const existing = readEmail(db, account);
+  if (existing && existing.enabled === false) {
+    return { ok: true, binding: emailBinding(account), email: publicEmail(existing), preserved: true };
+  }
   // 账号邮箱已在注册/绑定时验证过归属，直接接管（原来挂在别的账号上的通知邮箱会转到本账号）。
   return bindVerifiedEmail(db, account, { email, verifiedAt: nowIso() }, true);
 }

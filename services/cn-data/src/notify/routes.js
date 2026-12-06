@@ -49,6 +49,7 @@ import { getResourceDescriptor } from '../account/catalog.js';
 import { readResourceRow } from '../account/store.js';
 import { writeResourceRecord } from '../account/recordStore.js';
 import { deliverTestNotification, normalizeTestTarget, notificationFromTestPayload } from './testDelivery.js';
+import { readEveningDigestFile } from './eveningDigest.js';
 import {
   handleEmailSave,
   handleEmailSendCode,
@@ -339,6 +340,42 @@ function handleEvents(db, account) {
 
 // --- GET/POST /api/notify/holdings-rule ---
 
+const DIGEST_RULE_CONFIG_KEY = 'evening-digest-rule';
+
+function readDigestRule(db, userId) {
+  const row = db.prepare('SELECT * FROM notify_configs WHERE user_id = ? AND config_key = ?')
+    .get(userId, DIGEST_RULE_CONFIG_KEY);
+  if (!row) return null;
+  try {
+    const value = JSON.parse(row.payload);
+    return value && typeof value === 'object' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function handleDigestRuleGet(db, account) {
+  const stored = readDigestRule(db, account.userId);
+  // 与投递逻辑一致：默认开启，显式关闭才停发。
+  return ok(stored
+    ? { enabled: stored.enabled !== false, updatedAt: stored.updatedAt || '', defaultEnabled: !stored || stored.enabled === undefined }
+    : { enabled: true, updatedAt: '', defaultEnabled: true });
+}
+
+function handleDigestRulePost(db, account, body) {
+  const now = nowIso();
+  const value = { enabled: Boolean(body?.enabled), updatedAt: now, accountUsername: account.username };
+  const row = withTransaction(db, () => {
+    db.prepare(`INSERT INTO notify_configs(user_id, config_key, payload, updated_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(user_id, config_key) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`)
+      .run(account.userId, DIGEST_RULE_CONFIG_KEY, JSON.stringify(value), now);
+    return db.prepare('SELECT * FROM notify_configs WHERE user_id = ? AND config_key = ?')
+      .get(account.userId, DIGEST_RULE_CONFIG_KEY);
+  });
+  const saved = JSON.parse(row.payload);
+  return ok({ enabled: saved.enabled !== false, updatedAt: saved.updatedAt || '', defaultEnabled: false });
+}
+
 function readHoldingsRule(db, userId) {
   const row = db.prepare('SELECT * FROM notify_configs WHERE user_id = ? AND config_key = ?')
     .get(userId, HOLDINGS_RULE_CONFIG_KEY);
@@ -358,7 +395,14 @@ function holdingsRuleResponse(stored) {
 }
 
 function handleHoldingsRuleGet(db, account) {
-  return ok(holdingsRuleResponse(readHoldingsRule(db, account.userId)));
+  const stored = readHoldingsRule(db, account.userId);
+  const responseBody = holdingsRuleResponse(stored);
+  // 服务端默认开启：从未配置过的用户实际上会收到每日汇总，让 UI 显示真实生效状态。
+  if (!stored) {
+    responseBody.enabled = true;
+    responseBody.defaultEnabled = true;
+  }
+  return ok(responseBody);
 }
 
 function handleHoldingsRulePost(db, account, body) {
@@ -561,6 +605,12 @@ function phase4PublicRoute(path, method) {
   if (path === '/api/notify/gotify-account') return restricted(['POST'], 410, { error: 'Gotify 通知能力已移除。' });
   if (path.startsWith('/api/notify/gcm/')) return restricted(['POST'], 410, { error: '旧版 Android GCM/FCM 推送已下线。' });
   if (path === '/api/notify/health') return restricted(['GET'], 200, { ok: true });
+  if (path === '/api/notify/evening-digest') {
+    if (method !== 'GET') return response(405, { message: 'Method not allowed' });
+    const digest = readEveningDigestFile();
+    if (!digest) return response(404, { error: 'NOT_READY', message: '盘后日报尚未生成。' });
+    return response(200, digest);
+  }
   // Full NAV fetching in workers/notify/src/getNav.js is too complex to port here.
   if (path === '/api/notify/switch/test-nav') return restricted(['GET'], 501, { error: 'NOT_IMPLEMENTED', message: '诊断接口暂未迁移' });
   if (path === '/api/notify/run') return restricted(['POST'], 501, { error: 'NOT_IMPLEMENTED', message: '手动检测请走 CF worker' });
@@ -646,8 +696,8 @@ export async function handleNotifyRoute(db, method, url, body, headers) {
       return { status: 404, body: { error: '未找到通知接口。' }, headers: baseHeaders };
     } catch (error) { return fail(error); }
   }
-  if (path !== '/api/notify/status' && path !== '/api/notify/events' && path !== '/api/notify/holdings-rule') return null;
-  if (path === '/api/notify/holdings-rule') {
+  if (path !== '/api/notify/status' && path !== '/api/notify/events' && path !== '/api/notify/holdings-rule' && path !== '/api/notify/evening-digest-rule') return null;
+  if (path === '/api/notify/holdings-rule' || path === '/api/notify/evening-digest-rule') {
     if (method !== 'GET' && method !== 'POST') return { status: 405, body: { message: 'Method not allowed' }, headers: baseHeaders };
   } else if (method !== 'GET') {
     return { status: 405, body: { message: 'Method not allowed' }, headers: baseHeaders };
@@ -660,6 +710,11 @@ export async function handleNotifyRoute(db, method, url, body, headers) {
         : handleStatusSummary(db, account);
     }
     if (path === '/api/notify/events') return handleEvents(db, account);
+    if (path === '/api/notify/evening-digest-rule') {
+      return method === 'POST'
+        ? handleDigestRulePost(db, account, body)
+        : handleDigestRuleGet(db, account);
+    }
     return method === 'POST'
       ? handleHoldingsRulePost(db, account, body)
       : handleHoldingsRuleGet(db, account);

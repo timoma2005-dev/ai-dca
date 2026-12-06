@@ -1,4 +1,4 @@
-import { ChevronDown, Percent, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { ChevronDown, Newspaper, Percent, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { cx } from '../components/experience-ui.jsx';
 import { useNotifyPresets } from './notify/useNotifyPresets.js';
@@ -7,6 +7,7 @@ import { NotifyDemoTeaserCard } from './notify/NotifyDemoTeaserCard.jsx';
 
 const PRESET_META = [
   { id: 'daily', icon: Wallet, tone: 'bg-indigo-50 text-indigo-600', name: '每日收盘汇总' },
+  { id: 'digest', icon: Newspaper, tone: 'bg-sky-50 text-sky-600', name: '盘后日报' },
   { id: 'gain', icon: TrendingUp, tone: 'bg-rose-50 text-rose-600', name: '持仓大涨提醒' },
   { id: 'loss', icon: TrendingDown, tone: 'bg-emerald-50 text-emerald-600', name: '持仓大跌提醒' },
   { id: 'premium', icon: Percent, tone: 'bg-amber-50 text-amber-600', name: '溢价异常提醒' },
@@ -50,6 +51,8 @@ function presetDescription(id, presets, counts) {
   switch (id) {
     case 'daily':
       return (<>交易日 <b className="font-semibold text-indigo-600">15:30 / 20:30 / 21:30</b> 推送持仓总览</>);
+    case 'digest':
+      return (<>交易日 <b className="font-semibold text-indigo-600">晚间</b> 推送份额异动 / 限购变化 / 溢价排名</>);
     case 'gain':
       return (<>任一持仓盈利超过 <b className="font-semibold text-indigo-600">{p.threshold}%</b> 时提醒</>);
     case 'loss':
@@ -66,6 +69,8 @@ function presetDetail(id, presets, counts, onChangeThreshold, disabled) {
   switch (id) {
     case 'daily':
       return <p className="text-xs text-slate-400">覆盖全部持仓标的 · 由服务端定时触发</p>;
+    case 'digest':
+      return <p className="text-xs text-slate-400">纳指 ETF 盘后公开数据汇总 · 默认开启，关闭后不再推送 · 由服务端定时触发</p>;
     case 'gain':
     case 'loss':
       return (
@@ -97,7 +102,7 @@ export function NotifyPresetCard({
   const [openId, setOpenId] = useState(null);
 
   // 持仓类预设开了但没配推送渠道：明确告诉用户哪几个收不到
-  const holdingsPresetNames = { daily: '每日收盘汇总', gain: '持仓大涨提醒', loss: '持仓大跌提醒' };
+  const holdingsPresetNames = { daily: '每日收盘汇总', digest: '盘后日报', gain: '持仓大涨提醒', loss: '持仓大跌提醒' };
   const enabledHoldingsPresets = Object.keys(holdingsPresetNames).filter((id) => presets?.[id]?.enabled);
   const showChannelWarning = !hasChannel && enabledHoldingsPresets.length > 0;
 

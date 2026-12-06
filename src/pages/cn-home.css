@@ -512,3 +512,10 @@
   .cn-home-market-controls>.cn-home-chips{flex-basis:100%}
   .cn-home-market-controls>.cn-home-market-toolbar{width:100%;justify-content:space-between}
 }
+
+.cn-home-digest-rows { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 2px; }
+.cn-home-digest-row { display: flex; gap: 10px; font-size: 13px; line-height: 1.5; }
+.cn-home-digest-label { flex-shrink: 0; color: #64748b; font-size: 12px; padding-top: 1px; min-width: 72px; }
+.cn-home-digest-text { color: #0f172a; font-weight: 500; word-break: break-all; }
+.cn-home-digest-more { display: inline-flex; align-items: center; gap: 2px; border: none; background: none; color: #4f46e5; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; }
+.cn-home-digest-more svg { width: 14px; height: 14px; }

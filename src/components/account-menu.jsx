@@ -193,8 +193,8 @@ export function AccountMenu({ initialOpen = false, open: controlledOpen, onClose
         : await loginCloudAccount(form);
       // 有效 session 已保存：立即完成登录 UI、解除认证 busy，不等待云同步。
       setSession(nextSession || loadCloudSession());
-      // 注册时验证过的邮箱直接设为通知邮箱（失败不影响注册结果）。
-      if (action === 'register') void adoptAccountEmailForNotify().catch(() => {});
+      // 注册时验证过的邮箱直接设为通知邮箱；老用户登录时也补绑（服务端不会覆盖显式关闭的配置，失败不影响登录结果）。
+      void adoptAccountEmailForNotify().catch(() => {});
       showToast({
         title: action === 'register' ? '账户已注册' : '已登录',
         description: '云端数据正在后台同步。',

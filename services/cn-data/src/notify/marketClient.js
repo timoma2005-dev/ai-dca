@@ -109,19 +109,26 @@ export async function loadDailyBars(cache, code) {
   })();
   cache.set(code, pending); const bars = await pending; cache.set(code, bars); return bars;
 }
-export async function fetchHoldingSnapshots(codes, {bucketKindByCode = {}, todayShanghai = getTodayShanghaiDate()} = {}) {
+export async function fetchHoldingSnapshots(codes, {bucketKindByCode = {}, todayShanghai = getTodayShanghaiDate(), sharedCache = null} = {}) {
   let metrics = {}; const kinds = {};
   for (const code of codes) kinds[code] = await resolveHoldingKindAsync(code, bucketKindByCode[code]);
-  try { metrics = await fetchFundMetrics([...new Set(codes)], {fundKinds:kinds}); } catch { /* 行情失败返回缺失快照。 */ }
+  const missing = sharedCache ? codes.filter((code) => !sharedCache.has(`${code}:${kinds[code]}`)) : [...new Set(codes)];
+  if (missing.length) {
+    try { metrics = await fetchFundMetrics([...new Set(missing)], {fundKinds:kinds}); } catch { /* 行情失败返回缺失快照。 */ }
+  }
   const result = {};
   for (const code of codes) {
-    const item = metrics[code]; if (!item || item.ok === false) {result[code] = {code, ok:false}; continue;}
+    const cacheKey = `${code}:${kinds[code]}`;
+    if (sharedCache && sharedCache.has(cacheKey)) { result[code] = sharedCache.get(cacheKey); continue; }
+    const item = metrics[code]; if (!item || item.ok === false) {result[code] = {code, ok:false}; if (sharedCache) sharedCache.set(cacheKey, result[code]); continue;}
     if (kinds[code] === 'exchange') {
       const price = Number(item.price ?? item.close); const previousClose = Number(item.previousClose);
       result[code] = {code, price, currentPrice:price, close:Number(item.close) || price, previousClose, previousNav:previousClose, latestNav:Number(item.latestNav)>0?Number(item.latestNav):price, latestNavDate:item.quoteDate||item.date||todayShanghai, quoteDate:item.quoteDate||item.date||todayShanghai, source:'fund-metrics', valueType:'price', ok:true};
+      if (sharedCache) sharedCache.set(cacheKey, result[code]);
     } else {
       const latestNav = Number(item.latestNav), previousNav = Number(item.previousNav);
       result[code] = {code, latestNav, latestNavDate:item.latestNavDate, previousNav, previousNavDate:item.previousNavDate, source:'fund-metrics', valueType:'nav', ok:Number.isFinite(latestNav)&&latestNav>0&&Number.isFinite(previousNav)&&previousNav>0};
+      if (sharedCache) sharedCache.set(cacheKey, result[code]);
     }
   }
   return result;

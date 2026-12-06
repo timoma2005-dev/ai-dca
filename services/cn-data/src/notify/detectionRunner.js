@@ -3,6 +3,7 @@ import { openDb } from '../db.js';
 import { getTodayShanghaiDate, isTradingDayShanghai } from './detectionSupport.js';
 import { runDetectionCycle } from './detection.js';
 import { runHoldingsSummary } from './holdingsSummary.js';
+import { buildEveningDigest, writeEveningDigestFile, runEveningDigestForAccount } from './eveningDigest.js';
 
 export async function runDetectionRunner(argv = process.argv.slice(2)) {
   const args = Object.fromEntries(argv.filter(arg => arg.startsWith('--')).map(arg => {
@@ -14,7 +15,7 @@ export async function runDetectionRunner(argv = process.argv.slice(2)) {
   const mode = args.mode || 'detection';
   const date = args.date || getTodayShanghaiDate();
   const reason = args.reason || (mode === 'summary' ? 'holdings-scheduled' : 'scheduled');
-  const report = {mode, date, reason, users:0, detection:{triggered:0, delivered:0}, summary:{delivered:0, skipped:0, skipReasons:{}}, errors:[]};
+  const report = {mode, date, reason, users:0, detection:{triggered:0, delivered:0}, summary:{delivered:0, skipped:0, skipReasons:{}}, digest:{delivered:0, skipped:0, skipReasons:{}}, errors:[]};
   let db;
   try {
     db = openDb(args.db || process.env.CN_DATA_DB_PATH || '/var/lib/ai-dca-cn-data/cn-data.db');
@@ -24,12 +25,32 @@ export async function runDetectionRunner(argv = process.argv.slice(2)) {
     report.users = accounts.length;
     const tradingDay = isTradingDayShanghai(date);
     console.log('[detection-runner]', JSON.stringify({mode, date, users:accounts.length, dryRun:Boolean(args['dry-run']), kind:args.kind || 'all', allowPartial:Boolean(args.partial)}));
+    // 同一轮里各账户持仓高度重叠（纳指 ETF），快照共享避免重复拉行情。
+    const sharedSnapshots = new Map();
+    let digest = null;
+    if (mode === 'digest') {
+      digest = buildEveningDigest({ todayShanghai: date });
+      if (!digest || digest.date !== date) {
+        console.log('[detection-runner] digest skip: no fresh data for ' + date + (digest ? ' (latest ' + digest.date + ')' : ''));
+        console.log(JSON.stringify(report));
+        return report;
+      }
+      writeEveningDigestFile(digest);
+    }
     for (const account of accounts) {
       try {
         if (args['dry-run']) continue;
         if (mode === 'summary' && !tradingDay) { report.summary.skipped++; report.summary.skipReasons['non-trading-day'] = (report.summary.skipReasons['non-trading-day'] || 0) + 1; continue; }
-        if (mode === 'summary') {
-          const result = await runHoldingsSummary(db, account, args.kind || 'all', date, {reason, allowPartial:Boolean(args.partial)});
+        if (mode === 'digest') {
+          const result = await runEveningDigestForAccount(db, account, digest, {reason});
+          if (result.delivered) report.digest.delivered++;
+          else {
+            report.digest.skipped++;
+            const sr = result.skipped || 'unknown';
+            report.digest.skipReasons[sr] = (report.digest.skipReasons[sr] || 0) + 1;
+          }
+        } else if (mode === 'summary') {
+          const result = await runHoldingsSummary(db, account, args.kind || 'all', date, {reason, allowPartial:Boolean(args.partial), sharedSnapshots});
           if (result.delivered) report.summary.delivered++;
           else {
             report.summary.skipped++;

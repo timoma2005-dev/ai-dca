@@ -177,6 +177,56 @@ function Limits({ data, onFund }) {
   </>;
 }
 
+async function loadEveningDigest() {
+  const response = await fetch('/api/notify/evening-digest', { headers: { accept: 'application/json' }, cache: 'no-store' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+function digestFmtShares(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || !n) return '0';
+  const sign = n > 0 ? '+' : '-';
+  const abs = Math.abs(n);
+  if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2)}亿份`;
+  return `${sign}${(abs / 1e4).toFixed(0)}万份`;
+}
+function digestFmtLimit(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return '不限';
+  if (n >= 1e8) return `${(n / 1e8).toFixed(1)}亿`;
+  return `${(n / 1e4).toFixed(0)}万`;
+}
+function digestLimitText(item) {
+  if (item.kind === 'suspended') return `${item.name} 暂停申购`;
+  if (item.kind === 'resumed') return `${item.name} 恢复申购`;
+  return `${item.name} ${digestFmtLimit(item.from)}→${digestFmtLimit(item.to)}`;
+}
+// 盘后日报：份额异动 / 限购变化 / 溢价排名，数据来自服务端每晚汇总（公开数据）。
+function EveningDigestCard({ digest, onOpen }) {
+  if (!digest) return null;
+  const label = digest.date ? `${Number(digest.date.slice(5, 7))}月${Number(digest.date.slice(8, 10))}日` : '';
+  const rows = [];
+  if (digest.premium?.length) {
+    rows.push({ key: 'premium', label: `溢价 Top${digest.premiumDate && digest.premiumDate !== digest.date ? '（前日净值）' : ''}`, text: digest.premium.map((p) => `${p.name} ${Number(p.prem).toFixed(1)}%`).join('、') });
+  }
+  if (digest.shareMoves?.length) {
+    rows.push({ key: 'shares', label: '份额异动', text: digest.shareMoves.map((m) => `${m.name} ${digestFmtShares(m.dsh)}`).join('、') });
+  }
+  if (digest.limitChanges?.length) {
+    rows.push({ key: 'limits', label: '限购变化', text: digest.limitChanges.map(digestLimitText).join('；') });
+  }
+  if (!rows.length && digest.suspendedCount) {
+    rows.push({ key: 'suspended', label: '申购状态', text: `当前 ${digest.suspendedCount} 只暂停申购` });
+  }
+  if (!rows.length) return null;
+  return <section className="cn-home-card cn-home-digest" data-scroll-card="true" aria-label="盘后日报">
+    <header className="cn-home-title"><span>盘后日报 · {label}</span><button type="button" className="cn-home-digest-more" onClick={onOpen}>份额新增<ChevronRight /></button></header>
+    <div className="cn-home-digest-rows">
+      {rows.map((row) => <div className="cn-home-digest-row" key={row.key}><span className="cn-home-digest-label">{row.label}</span><span className="cn-home-digest-text">{row.text}</span></div>)}
+    </div>
+  </section>;
+}
+
 export function CnHomeExperience({ topSlot = null } = {}) {
   const [state, setState] = useState(() => Object.fromEntries(['overview','series','limits'].map((key) => [key, { data: readCache(key), loading: true, error: null }])));
   const [mode, setMode] = useState('premium'); const [group, setGroup] = useState('all');
@@ -185,6 +235,12 @@ export function CnHomeExperience({ topSlot = null } = {}) {
   const canLong = canViewEtfHistory(rbac);
   const [range, setRange] = useState('today');
   const [daily, setDaily] = useState({ state: 'idle', data: null });
+  const [digest, setDigest] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    loadEveningDigest().then((data) => { if (alive && data?.date) setDigest(data); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   // 未登录点了长周期：登录后若是 SVIP 直接切过去，否则接着弹开通二维码。
   const pendingRange = useRef('');
   useEffect(() => {
@@ -241,5 +297,5 @@ export function CnHomeExperience({ topSlot = null } = {}) {
     : `${state.series.data?.windowLabel || '今日 · 5 分钟'} · ${timeText(state.series.data?.generatedAt)}`;
   function openFund(code) { if (!code) return; window.dispatchEvent(new CustomEvent('workspace:navigate', { detail: { tab: 'markets', search: `symbol=${encodeURIComponent(code)}` } })); }
   // 新手入门未关闭时，首页只显示任务卡；点叉号（或跳过）后才出现原有首页内容。
-  return <main className="cn-home" data-theme={theme} data-color={colorMode}><div className="cn-home-head"><div><h1>市场首页</h1><p>全球指数基金实时概览</p></div><div className="cn-home-head-actions"><button type="button" onClick={toggleColorMode} title={colorMode === 'cn' ? '切换为 US 绿涨红跌' : '切换为 CN 红涨绿跌'} aria-label="切换涨跌配色"><Palette /><span className="btn-label">{colorMode === 'cn' ? 'CN 红涨绿跌' : 'US 绿涨红跌'}</span></button><button type="button" onClick={toggleTheme} title={theme === 'light' ? '切换深色模式' : '切换浅色模式'} aria-label="切换深浅色主题">{theme === 'light' ? <Moon /> : <Sun />}<span className="btn-label">{theme === 'light' ? '深色' : '浅色'}</span></button><button type="button" className="refresh" onClick={() => refresh(true)} disabled={Object.values(state).some((x) => x.loading)}><RefreshCw />刷新</button></div></div>{topSlot}<OverviewBar data={state.overview.data} limits={state.limits.data} loading={state.overview.loading} error={state.overview.error} onRetry={() => refresh(true)} /><Section className="cn-home-market" title={<>场内走势</>} loading={state.series.loading} error={state.series.error} onRetry={() => refresh(true)} side={<span className="cn-home-series-meta">{seriesMeta}</span>}><div className="cn-home-market-controls"><div className="cn-home-chips">{groups.map((item) => <button type="button" key={item.key} aria-pressed={group === item.key} className={group === item.key ? 'active' : ''} onClick={() => setGroup(item.key)}>{item.label}</button>)}</div><div className="cn-home-market-toolbar"><div className="cn-home-segment cn-home-range" role="group" aria-label="走势区间">{HOME_RANGES.map((r) => { const locked = r.key !== 'today' && !canLong; return <button type="button" key={r.key} aria-pressed={range === r.key} className={`${range === r.key ? 'active' : ''}${locked ? ' is-locked' : ''}`} title={locked ? 'SVIP 专享，点击升级' : `看${r.label}`} onClick={() => chooseRange(r.key)}>{locked ? <Lock aria-hidden="true" /> : null}{r.label}</button>; })}</div><div className="cn-home-segment" role="group" aria-label="走势指标"><button type="button" aria-pressed={mode === 'premium'} className={mode === 'premium' ? 'active' : ''} onClick={() => setMode('premium')}>溢价</button><button type="button" aria-pressed={mode === 'price'} className={mode === 'price' ? 'active' : ''} onClick={() => setMode('price')}>价格</button></div></div></div>{isDaily && daily.state === 'loading' && !daily.data ? <div className="cn-home-empty">加载中…</div> : isDaily && daily.state === 'error' && !daily.data ? <button type="button" className="cn-home-retry" onClick={() => { setDaily({ state: 'idle', data: null }); setRange('today'); }}>加载失败，返回今日</button> : <PremiumChart series={lines} mode={mode} daily={isDaily} />}</Section></main>;
+  return <main className="cn-home" data-theme={theme} data-color={colorMode}><div className="cn-home-head"><div><h1>市场首页</h1><p>全球指数基金实时概览</p></div><div className="cn-home-head-actions"><button type="button" onClick={toggleColorMode} title={colorMode === 'cn' ? '切换为 US 绿涨红跌' : '切换为 CN 红涨绿跌'} aria-label="切换涨跌配色"><Palette /><span className="btn-label">{colorMode === 'cn' ? 'CN 红涨绿跌' : 'US 绿涨红跌'}</span></button><button type="button" onClick={toggleTheme} title={theme === 'light' ? '切换深色模式' : '切换浅色模式'} aria-label="切换深浅色主题">{theme === 'light' ? <Moon /> : <Sun />}<span className="btn-label">{theme === 'light' ? '深色' : '浅色'}</span></button><button type="button" className="refresh" onClick={() => refresh(true)} disabled={Object.values(state).some((x) => x.loading)}><RefreshCw />刷新</button></div></div>{topSlot}<OverviewBar data={state.overview.data} limits={state.limits.data} loading={state.overview.loading} error={state.overview.error} onRetry={() => refresh(true)} /><EveningDigestCard digest={digest} onOpen={() => window.dispatchEvent(new CustomEvent('workspace:navigate', { detail: { tab: 'shares' } }))} /><Section className="cn-home-market" title={<>场内走势</>} loading={state.series.loading} error={state.series.error} onRetry={() => refresh(true)} side={<span className="cn-home-series-meta">{seriesMeta}</span>}><div className="cn-home-market-controls"><div className="cn-home-chips">{groups.map((item) => <button type="button" key={item.key} aria-pressed={group === item.key} className={group === item.key ? 'active' : ''} onClick={() => setGroup(item.key)}>{item.label}</button>)}</div><div className="cn-home-market-toolbar"><div className="cn-home-segment cn-home-range" role="group" aria-label="走势区间">{HOME_RANGES.map((r) => { const locked = r.key !== 'today' && !canLong; return <button type="button" key={r.key} aria-pressed={range === r.key} className={`${range === r.key ? 'active' : ''}${locked ? ' is-locked' : ''}`} title={locked ? 'SVIP 专享，点击升级' : `看${r.label}`} onClick={() => chooseRange(r.key)}>{locked ? <Lock aria-hidden="true" /> : null}{r.label}</button>; })}</div><div className="cn-home-segment" role="group" aria-label="走势指标"><button type="button" aria-pressed={mode === 'premium'} className={mode === 'premium' ? 'active' : ''} onClick={() => setMode('premium')}>溢价</button><button type="button" aria-pressed={mode === 'price'} className={mode === 'price' ? 'active' : ''} onClick={() => setMode('price')}>价格</button></div></div></div>{isDaily && daily.state === 'loading' && !daily.data ? <div className="cn-home-empty">加载中…</div> : isDaily && daily.state === 'error' && !daily.data ? <button type="button" className="cn-home-retry" onClick={() => { setDaily({ state: 'idle', data: null }); setRange('today'); }}>加载失败，返回今日</button> : <PremiumChart series={lines} mode={mode} daily={isDaily} />}</Section></main>;
 }

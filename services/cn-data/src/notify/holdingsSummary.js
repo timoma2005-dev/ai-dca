@@ -13,7 +13,7 @@ function readConfig(db, account, key) {
 // own transaction ledger when the client-provided digest is empty (e.g. the
 // user enabled the push from a device whose local ledger had no positions).
 // Returns a normalized digest or null when no position can be determined.
-async function buildServerDigest(db, account, todayShanghai) {
+async function buildServerDigest(db, account, todayShanghai, sharedSnapshots = null) {
   let rows = [];
   try {
     rows = readTransactionRows(db, account.userId, { includeDeleted: false, limit: 1000 });
@@ -41,7 +41,7 @@ async function buildServerDigest(db, account, todayShanghai) {
   const bucketKindByCode = Object.fromEntries(positioned.map(p => [p.code, p.kind]));
   let snapshots = {};
   try {
-    snapshots = await fetchHoldingSnapshots(positioned.map(p => p.code), { bucketKindByCode, todayShanghai });
+    snapshots = await fetchHoldingSnapshots(positioned.map(p => p.code), { bucketKindByCode, todayShanghai, sharedCache: sharedSnapshots });
   } catch {
     return null;
   }
@@ -69,17 +69,18 @@ async function buildServerDigest(db, account, todayShanghai) {
   return (digest.exchange.length + digest.otc.length) ? digest : null;
 }
 
-export async function runHoldingsSummary(db, account, kind, todayShanghai, {reason = 'holdings-scheduled', allowPartial = false} = {}) {
+export async function runHoldingsSummary(db, account, kind, todayShanghai, {reason = 'holdings-scheduled', allowPartial = false, sharedSnapshots = null} = {}) {
   if (!['exchange', 'all'].includes(kind)) return {skipped:'invalid-kind'};
   const stored = readConfig(db, account, 'holdings-rule');
-  if (!stored || !stored.enabled) return {skipped:'rule-disabled'};
+  // 默认开启：从未配置的用户按开启处理（服务端可自行汇总持仓）；只有显式关闭才跳过。
+  if (stored && stored.enabled === false) return {skipped:'rule-disabled'};
   const dedupKey = 'holdings-dedup:' + kind + ':' + todayShanghai;
   if (readConfig(db, account, dedupKey) && readConfig(db, account, dedupKey).status === 'sent') return {skipped:'dedup'};
   let digest = normalizeHoldingsDigest(stored.digest);
   let bucket = kind === 'exchange' ? digest.exchange : [...digest.exchange, ...digest.otc];
   let digestSource = 'client';
   if (!bucket.length) {
-    const serverDigest = await buildServerDigest(db, account, todayShanghai);
+    const serverDigest = await buildServerDigest(db, account, todayShanghai, sharedSnapshots);
     if (serverDigest) {
       digest = serverDigest;
       bucket = kind === 'exchange' ? digest.exchange : [...digest.exchange, ...digest.otc];
@@ -89,7 +90,7 @@ export async function runHoldingsSummary(db, account, kind, todayShanghai, {reas
   if (!bucket.length) return {skipped:'empty-digest'};
   console.log('[holdings-summary] user=' + account.userId + ' kind=' + kind + ' digest=' + digestSource + ' codes=' + bucket.length);
   const bucketKindByCode = Object.fromEntries(bucket.map(entry => [entry.code, entry.kind]));
-  const snapshots = await fetchHoldingSnapshots(bucket.map(entry => entry.code), {bucketKindByCode, todayShanghai});
+  const snapshots = await fetchHoldingSnapshots(bucket.map(entry => entry.code), {bucketKindByCode, todayShanghai, sharedCache: sharedSnapshots});
   let partial = false;
   let content;
   if (kind === 'exchange') {

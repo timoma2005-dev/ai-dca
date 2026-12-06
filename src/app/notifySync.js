@@ -686,6 +686,19 @@ export function loadHoldingsNotifyRule() {
   return requestNotify('/holdings-rule');
 }
 
+/** 盘后日报开关：服务端默认开启，显式关闭才停发。 */
+export function loadEveningDigestRule() {
+  return requestNotify('/evening-digest-rule');
+}
+
+export function saveEveningDigestRule(enabled) {
+  return requestNotify('/evening-digest-rule', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ enabled: Boolean(enabled) })
+  });
+}
+
 /**
  * 保存当前账号的「持仓当日总收益」通知规则。
  * 仅同步代码 + 组合权重，不上传份额/成本/金额。
