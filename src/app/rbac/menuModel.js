@@ -34,9 +34,9 @@ const SEED_MENUS = [
 export const RBAC_MANAGED_TABS = new Set(SEED_MENUS.map(([key]) => key));
 
 // 2026-10-25：持仓 / 交易计划 / 数据修复对游客放开（数据只存本机，登录后再同步）；份额新增改为 VIP。
-// 会员分层（2026-10-24，10-25 份额新增并入 VIP）：VIP = 行情 + 份额新增 + 换基 + 通知推送；SVIP 再加雷达与竞价看板。
+// 会员分层（2026-10-24，10-25 份额新增并入 VIP）：VIP = 行情 + 份额新增 + 换基 + 通知推送；SVIP 再加雷达与竞价看板；日内轮动 2026-12-07 下放 VIP（migration 010）。
 // 2026-11-26：日内轮动从仅超级管理员下放到 SVIP（services/auth/migrations/006-rotator-svip.sql）。
-const USER_LOCKED = { shares: 'vip', fundSwitch: 'vip', notify: 'vip', adminRadar: 'svip', adminAuction: 'svip', adminRotator: 'svip', adminHongli: 'superadmin' };
+const USER_LOCKED = { shares: 'vip', fundSwitch: 'vip', notify: 'vip', adminRadar: 'svip', adminAuction: 'svip', adminRotator: 'vip', adminHongli: 'superadmin' };
 const VIP_NAMES = { vip: 'VIP', svip: 'SVIP' };
 
 const GUEST_OPEN = new Set(['home', 'markets', 'articles', 'holdings', 'dataRepair']);

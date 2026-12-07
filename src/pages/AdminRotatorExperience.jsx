@@ -9,7 +9,7 @@ import LivePerf from './rotator/LivePerf.jsx';
 import WeeklyReversal from './rotator/WeeklyReversal.jsx';
 import { ROTATOR_POOLS, authHeaders, loadPool, rotatorPath, savePool } from './rotator/rotatorApi.js';
 
-// 日内轮动看板（adminRotator，SVIP 及以上）：cn 上腾讯行情源的 ratio_rotator 影子实例。
+// 日内轮动看板（adminRotator，VIP 及以上，2026-12-07 自 SVIP 下放）：cn 上腾讯行情源的 ratio_rotator 影子实例。
 // 读：GET /api/rotator/status（每 5 秒）、GET /api/rotator/series（换车收益曲线的当日价格）；写：POST /api/rotator/holding 设置当前账户的持仓，
 // POST /api/rotator/settings 设置当前账户的入场阈值 bps（默认 30；进程账户保存后下个交易日启动时生效）。
 // status.close：全池偏离快照（14:56 预估，15:01 按收盘价定）按当前账户持仓算出的收盘调仓建议（阈值 15bps，只提示）。
