@@ -76,7 +76,7 @@ export async function runHoldingsSummary(db, account, kind, todayShanghai, {reas
   if (stored && stored.enabled === false) return {skipped:'rule-disabled'};
   const dedupKey = 'holdings-dedup:' + kind + ':' + todayShanghai;
   if (readConfig(db, account, dedupKey) && readConfig(db, account, dedupKey).status === 'sent') return {skipped:'dedup'};
-  let digest = normalizeHoldingsDigest(stored.digest);
+  let digest = normalizeHoldingsDigest(stored?.digest);
   let bucket = kind === 'exchange' ? digest.exchange : [...digest.exchange, ...digest.otc];
   let digestSource = 'client';
   if (!bucket.length) {
