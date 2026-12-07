@@ -118,6 +118,7 @@ export default function AdminRotatorExperience() {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <Repeat className="h-5 w-5 shrink-0" />
           <h1 className="whitespace-nowrap text-xl font-semibold">日内轮动</h1>
+          <span className="whitespace-nowrap rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-400">测试中</span>
           {data ? (
             <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${data.running ? 'bg-emerald-500/15 text-emerald-600' : 'bg-red-500/15 text-red-600'}`}>
               {data.running ? '运行中' : '未运行'}
@@ -137,6 +138,7 @@ export default function AdminRotatorExperience() {
           </div>
         </div>
         <div className="mt-1 text-xs text-muted-foreground" title={st?.note || ''}>{statusText}</div>
+        <div className="mt-0.5 text-[11px] leading-4 text-muted-foreground/70">信号与数据仅供参考，不构成任何投资建议；投资有风险，决策请独立判断。</div>
       </div>
 
       {error ? <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600">{error}</div> : null}
