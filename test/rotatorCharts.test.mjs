@@ -275,3 +275,18 @@ test('closePlan lists every held fund and picks the switch target', () => {
   assert.equal(closePlan({ enter: 15, basis: 'close', cheapest: '159632', holding: '159659', holding_name: '招商', gap_bps: 26, switch: true }).action, 'switch');
   assert.equal(closePlan(null), null);
 });
+
+test('closePlan reads the after-hours book of the target', () => {
+  const snap = { enter: 15, basis: 'close', cheapest: '159660', cheapest_name: '汇添富', holdings: ['159632'],
+    items: [{ code: '159632', name: '华安', gap_bps: 32, switch: true }] };
+  const at = (book) => closePlan({ ...snap, book });
+  assert.equal(at({ phase: 'open', price: 2.254, ask_lots: 0, bid_lots: 2410 }).book.state, 'empty');
+  assert.match(at({ phase: 'open', price: 2.254, ask_lots: 0, bid_lots: 2410 }).head, /暂不换：汇添富 没有卖单/);
+  const ok = at({ phase: 'open', price: 2.254, ask_lots: 431, bid_lots: 0 });
+  assert.equal(ok.book.state, 'ok');
+  assert.equal(ok.book.askWan, '9.7');
+  assert.equal(ok.head, '盘后换到 汇添富');
+  assert.equal(at({ phase: 'pre' }).book.state, 'pre');
+  assert.equal(at({ phase: 'open', error: true }).book.state, 'unknown');
+  assert.equal(closePlan({ ...snap, basis: '1456', book: { phase: 'open', ask_lots: 0 } }).book, null);
+});

@@ -378,9 +378,10 @@ export function closePlan(close) {
   if (!items.length) return { ...base, action: 'none', head: '无法判断', detail: '没有持仓这几只的偏离数据' };
   const sw = items.filter((i) => i.switch);
   if (sw.length) {
+    const book = final ? bookState(close.book) : null;
     return {
-      ...base, action: 'switch', from: sw.map((i) => i.name),
-      head: `${final ? '盘后' : '预估'}换到 ${target}`,
+      ...base, action: 'switch', from: sw.map((i) => i.name), book,
+      head: book?.state === 'empty' ? `暂不换：${target} 没有卖单` : `${final ? '盘后' : '预估'}换到 ${target}`,
       detail: `${sw.map((i) => `${i.name} 比它贵 ${pctText(i.gap_bps)}`).join('，')}（阈值 ${pctText(enter)}）`
     };
   }
@@ -388,4 +389,14 @@ export function closePlan(close) {
     ...base, action: 'hold', head: '不换',
     detail: `${items.map((i) => (i.code === close.cheapest ? `${i.name} 已是最便宜的` : `${i.name} 只比 ${target} 贵 ${pctText(i.gap_bps)}`)).join('，')}（阈值 ${pctText(enter)}）`
   };
+}
+
+// 盘后目标那只的挂单：pre=15:05 前，open 时 ask>0 可以先买、ask=0 不换，closed=15:30 后。
+export function bookState(book) {
+  if (!book || !book.phase) return null;
+  const wan = (lots) => (Number.isFinite(book.price) ? ((lots * 100 * book.price) / 1e4).toFixed(1) : null);
+  const base = { phase: book.phase, at: book.at, ask: book.ask_lots, bid: book.bid_lots, ahLots: book.ah_lots, askWan: wan(book.ask_lots || 0), bidWan: wan(book.bid_lots || 0) };
+  if (book.phase !== 'open') return { ...base, state: book.phase };
+  if (book.error || !Number.isFinite(book.ask_lots)) return { ...base, state: 'unknown' };
+  return { ...base, state: book.ask_lots > 0 ? 'ok' : 'empty' };
 }
