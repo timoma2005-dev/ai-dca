@@ -1,6 +1,6 @@
 import { closeAdvice, closePlan, shortName } from './rotatorCharts.js';
 
-// 收盘调仓：14:56 预估，15:01 按收盘价定。只给一句结论 + 一句依据；要换时提示盘后先看目标有没有卖单，再分块先卖后买。只提示，不下单。
+// 收盘调仓：14:56 预估，15:01 按收盘价定。只给一句结论 + 一句依据；要换时提示盘后先看目标有没有卖单，再分块先买后卖（买不进就是没换，不会空仓过夜）。只提示，不下单。
 export default function CloseAdvice({ close, rows, holding, cheapest, gap }) {
   const name = (code) => {
     const r = (rows || []).find((x) => x.code === code);
@@ -30,7 +30,7 @@ export default function CloseAdvice({ close, rows, holding, cheapest, gap }) {
       <div className="text-muted-foreground">{plan.detail}</div>
       {strong ? (
         <div className="mt-1 border-t border-orange-500/20 pt-1 text-xs">
-          15:05 后先看 {plan.target} 有没有卖单：有就先卖一块约 2 万、成交后买入，循环；没有卖单就别卖，今天不换。
+          15:05 后先看 {plan.target} 有没有卖单：有就先用现金买一块约 2 万，成交后再卖同样金额的 {plan.from.join('、')}，循环；没有卖单就不换。
         </div>
       ) : null}
       {comp ? <div className="text-xs text-muted-foreground">合成分更推荐 {comp}</div> : null}
