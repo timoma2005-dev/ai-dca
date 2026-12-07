@@ -29,13 +29,13 @@ async function getStatus(signal, pool) {
   return res.json();
 }
 
-async function postHolding(code, pool) {
+async function postHolding(codes, pool) {
   const res = await fetch(apiUrl(rotatorPath('/api/rotator/holding', pool)), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     credentials: 'same-origin',
     redirect: 'manual',
-    body: JSON.stringify({ code })
+    body: JSON.stringify({ codes })
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw Error(json?.message || `保存失败（HTTP ${res.status}）`);
@@ -103,7 +103,9 @@ export default function AdminRotatorExperience() {
   const poolRows = rows.length ? rows : (data?.pool || []);
   const stale = data?.age_s === null || data?.age_s === undefined || data.age_s > STALE_S;
   const holding = st?.holding;
-  const savedCode = Object.keys(data?.manual?.holdings || {})[0] || holding || '';
+  const savedCodes = Object.keys(data?.manual?.holdings || {});
+  const savedCode = savedCodes[0] || holding || '';
+  const heldCodes = Object.keys(st?.holdings || {});
   const settings = data?.settings || null;
   const enter = settings?.enter_bps ?? st?.params?.enter;
   const gap = st?.gap_bps;
@@ -142,11 +144,11 @@ export default function AdminRotatorExperience() {
       <HoldingSettings
         key={`hold-${pool}`}
         pool={poolRows}
-        code={savedCode}
+        codes={savedCodes.length ? savedCodes : (holding ? [holding] : [])}
         enter={enter}
         settings={settings}
         isOwner={!!data?.is_owner}
-        onHolding={async (c) => { await postHolding(c, pool); load(); }}
+        onHolding={async (cs) => { await postHolding(cs, pool); load(); }}
         onEnter={async (v) => { const json = await postSettings(v, pool); load(); return json; }}
       />
 
@@ -165,7 +167,7 @@ export default function AdminRotatorExperience() {
 
       {tab === 'perf' ? null : tab === 'pnl'
         ? <SwitchPnlCard key={`pnl-${pool}`} poolKey={pool} pool={poolRows} quotes={data?.quotes} holding={holding} commBps={st?.params?.comm_bps ?? 0.5} />
-        : <DeviationBars key={`dev-${pool}`} pool={pool} rows={rows} quotes={data?.quotes} holding={holding} cheapest={st?.cheapest} gap={gap} enter={enter} at={clock(st?.updated_at)} />}
+        : <DeviationBars key={`dev-${pool}`} pool={pool} rows={rows} quotes={data?.quotes} holdings={heldCodes} cheapest={st?.cheapest} enter={enter} at={clock(st?.updated_at)} />}
 
       {tab === 'live' ? <CloseAdvice close={data?.close} rows={rows} holding={holding} cheapest={st?.cheapest} gap={gap} /> : null}
       {tab === 'live' && pool === 'ndx' ? <WeeklyReversal key={`wk-${pool}`} pool={pool} holding={savedCode} /> : null}

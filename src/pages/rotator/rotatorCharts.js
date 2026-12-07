@@ -360,3 +360,32 @@ export function closeAdvice({ close, holdingName, cheapestName, gap, holding, ch
     ? { ...base, action: 'switch', text: `按现在算会从 ${holdingName || holding} 换到 ${cheapestName || cheapest}（${diff}）` }
     : { ...base, action: 'hold', text: `按现在算不换（${diff}）` };
 }
+
+// 收盘调仓卡片：一句结论（换到谁 / 不换）+ 一句依据；持多只时每只各算一次偏离差。
+export function closePlan(close) {
+  if (!close) return null;
+  const pctText = (bps) => `${(bps / 100).toFixed(2)}%`;
+  const enter = Number.isFinite(close.enter) ? close.enter : CLOSE_ENTER_BPS;
+  const final = close.basis === 'close';
+  const target = shortName(close.cheapest_name || '', close.cheapest);
+  const items = (Array.isArray(close.items) ? close.items
+    : (close.holding && Number.isFinite(close.gap_bps)
+      ? [{ code: close.holding, name: close.holding_name, gap_bps: close.gap_bps, switch: close.switch }] : []))
+    .map((i) => ({ ...i, name: shortName(i.name || '', i.code) }));
+  const base = { final, enter, target, th: pctText(enter) };
+  const held = close.holdings?.length || close.holding;
+  if (!held) return { ...base, action: 'none', head: '未设置持仓', detail: `最便宜的是 ${target}` };
+  if (!items.length) return { ...base, action: 'none', head: '无法判断', detail: '没有持仓这几只的偏离数据' };
+  const sw = items.filter((i) => i.switch);
+  if (sw.length) {
+    return {
+      ...base, action: 'switch', from: sw.map((i) => i.name),
+      head: `${final ? '盘后' : '预估'}换到 ${target}`,
+      detail: `${sw.map((i) => `${i.name} 比它贵 ${pctText(i.gap_bps)}`).join('，')}（阈值 ${pctText(enter)}）`
+    };
+  }
+  return {
+    ...base, action: 'hold', head: '不换',
+    detail: `${items.map((i) => (i.code === close.cheapest ? `${i.name} 已是最便宜的` : `${i.name} 只比 ${target} 贵 ${pctText(i.gap_bps)}`)).join('，')}（阈值 ${pctText(enter)}）`
+  };
+}

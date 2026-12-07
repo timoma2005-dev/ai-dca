@@ -12,21 +12,23 @@ const chgCls = (v) => (v > 0 ? 'text-red-600 dark:text-red-400' : v < 0 ? 'text-
 const GRID = 'grid-cols-[3.5rem_3rem_3.25rem_1fr_1fr] sm:grid-cols-[4.5rem_3.5rem_4rem_1fr_1fr]';
 const px3 = (v) => (Number.isFinite(Number(v)) && v !== null ? Number(v).toFixed(3) : '—');
 
-function Summary({ bars, holding, cheapest, gap, enter }) {
-  const h = bars.find((b) => b.code === holding);
+function Summary({ bars, holdings, cheapest, enter }) {
   const c = bars.find((b) => b.code === cheapest);
   if (!c) return null;
-  const line = (b) => `${b.name} ${px3(b.price)}，比今天基准 ${px3(b.basePx)} ${b.dev > 0 ? '贵' : '便宜'} ${Math.abs(b.dev / 100).toFixed(2)}%`;
-  if (!h) return <div>最便宜：{line(c)}（未设置持仓）</div>;
-  if (h.code === c.code) return <div>{line(h)}；已经拿着最便宜的 → 不换</div>;
-  const hit = Number.isFinite(gap) && Number.isFinite(enter) && gap >= enter;
+  const hs = bars.filter((b) => holdings.includes(b.code));
+  const head = <div>最便宜：<b>{c.name}</b> {px3(c.price)}，比今天基准便宜 {Math.abs(c.dev / 100).toFixed(2)}%</div>;
+  if (!hs.length) return <>{head}<div className="text-xs text-muted-foreground">未设置持仓</div></>;
+  const th = Number.isFinite(enter) ? `${(enter / 100).toFixed(2)}%` : '—';
   return (
     <>
-      <div>{line(h)}；</div>
-      <div>
-        {line(c)}，差 <b>{Number.isFinite(gap) ? (gap / 100).toFixed(2) : '—'}%</b>
-        {hit ? ' → 换' : ` → 不换（阈值 ${Number.isFinite(enter) ? (enter / 100).toFixed(2) : '—'}%）`}
-      </div>
+      {head}
+      {hs.map((h) => {
+        if (h.code === c.code) return <div key={h.code}>{h.name} 已是最便宜的 → <b>不换</b></div>;
+        const gap = h.dev - c.dev;
+        const hit = Number.isFinite(enter) && gap >= enter;
+        return <div key={h.code}>{h.name} 比它贵 <b>{(gap / 100).toFixed(2)}%</b> → {hit ? <b className="text-orange-700">换</b> : '不换'}</div>;
+      })}
+      <div className="text-xs text-muted-foreground">盘中阈值 {th}</div>
     </>
   );
 }
@@ -34,23 +36,23 @@ function Summary({ bars, holding, cheapest, gap, enter }) {
 // 午休时后端只剩上午最后一笔留档；万一也没有，就用本机记下的上午最后一次有效数据
 export default function DeviationBars(props) {
   const live = deviationBars(props.rows).length > 0;
-  const { rows, cheapest, gap, at, pool } = props;
+  const { rows, cheapest, at, pool } = props;
   useEffect(() => {
     if (!live) return;
-    try { localStorage.setItem(poolStoreKey(LAST_KEY, pool), JSON.stringify({ day: shanghaiDay(), rows, cheapest, gap, at })); } catch { /* 隐私模式 */ }
-  }, [live, rows, cheapest, gap, at, pool]);
+    try { localStorage.setItem(poolStoreKey(LAST_KEY, pool), JSON.stringify({ day: shanghaiDay(), rows, cheapest, at })); } catch { /* 隐私模式 */ }
+  }, [live, rows, cheapest, at, pool]);
   const lunch = inLunch();
   const last = !live && lunch ? loadLast(pool) : null;
   const use = last?.day === shanghaiDay() ? { ...props, ...last } : props;
   return <Bars {...use} lunch={lunch} />;
 }
 
-function Bars({ rows, quotes, holding, cheapest, gap, enter, at, lunch }) {
+function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch }) {
   const bars = deviationBars(rows);
   if (!bars.length) {
     const [title, sub] = emptyHint();
     const qs = quoteRows(quotes);
-    if (qs.length) return <QuoteList rows={qs} holding={holding} title={title} />;
+    if (qs.length) return <QuoteList rows={qs} holdings={holdings} title={title} />;
     return (
       <div className="rounded-xl border border-dashed border-border bg-card px-4 py-10 text-center">
         <div className="text-base font-medium">{title}</div>
@@ -76,7 +78,7 @@ function Bars({ rows, quotes, holding, cheapest, gap, enter, at, lunch }) {
       </div>
       <div className="mt-1 space-y-0.5 text-sm tabular-nums">
         {bars.map((b) => {
-          const held = b.code === holding;
+          const held = holdings.includes(b.code);
           const cheap = b.code === cheapest;
           const w = `${Math.max(b.ratio * 62, 2)}%`;
           return (
@@ -109,14 +111,14 @@ function Bars({ rows, quotes, holding, cheapest, gap, enter, at, lunch }) {
         })}
       </div>
       <div className="mt-3 rounded-lg bg-amber-100/60 px-3 py-2 text-sm leading-6 tabular-nums dark:bg-amber-500/10">
-        <Summary bars={bars} holding={holding} cheapest={cheapest} gap={gap} enter={enter} />
+        <Summary bars={bars} holdings={holdings} cheapest={cheapest} enter={enter} />
       </div>
     </div>
   );
 }
 
 // 还没有偏离（盘前、10:30 基准没出来、轮动没跑）：照样列现价和今天涨跌
-function QuoteList({ rows, holding, title }) {
+function QuoteList({ rows, holdings, title }) {
   const t = rows.find((r) => r.time)?.time;
   return (
     <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
@@ -130,8 +132,8 @@ function QuoteList({ rows, holding, title }) {
       </div>
       <div className="mt-1 space-y-0.5 text-sm tabular-nums">
         {rows.map((r) => (
-          <div key={r.code} className={`grid grid-cols-[1fr_4rem_4.5rem] items-center whitespace-nowrap rounded px-1 py-0.5 ${r.code === holding ? 'bg-sky-100/70 dark:bg-sky-500/15' : ''}`} title={r.code}>
-            <div className={`truncate ${r.code === holding ? 'font-semibold' : ''}`}>{r.name}{r.code === holding ? <span className="ml-1 text-xs font-semibold">← 我拿着</span> : null}</div>
+          <div key={r.code} className={`grid grid-cols-[1fr_4rem_4.5rem] items-center whitespace-nowrap rounded px-1 py-0.5 ${holdings.includes(r.code) ? 'bg-sky-100/70 dark:bg-sky-500/15' : ''}`} title={r.code}>
+            <div className={`truncate ${holdings.includes(r.code) ? 'font-semibold' : ''}`}>{r.name}{holdings.includes(r.code) ? <span className="ml-1 text-xs font-semibold">← 我拿着</span> : null}</div>
             <div className="text-right text-xs text-muted-foreground">{px3(r.price)}</div>
             <div className={`text-right text-xs font-medium ${chgCls(r.chg)}`}>{chgText(r.chg)}</div>
           </div>

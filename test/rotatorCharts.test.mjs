@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  basePrice, chgPct, closeAdvice, defaultBuyShares, deviationBars, minuteLabel, priceAt, quoteRows, rotationPortfolio, shanghaiTs, shortName, switchPnlSeries, tradingMinute
+  basePrice, chgPct, closeAdvice, closePlan, defaultBuyShares, deviationBars, minuteLabel, priceAt, quoteRows, rotationPortfolio, shanghaiTs, shortName, switchPnlSeries, tradingMinute
 } from '../src/pages/rotator/rotatorCharts.js';
 
 test('shortName strips index/ETF words', () => {
@@ -257,4 +257,21 @@ test('shortName strips 标普500 pool names to the fund house', () => {
   assert.equal(shortName('标普500ETF博时', '513500'), '博时');
   assert.equal(shortName('标普500ETF南方', '513650'), '南方');
   assert.equal(shortName('纳指ETF汇添富', '159660'), '汇添富');
+});
+
+test('closePlan lists every held fund and picks the switch target', () => {
+  const snap = { enter: 15, basis: 'close', cheapest: '159660', cheapest_name: '纳指ETF汇添富', holding: '159941', holdings: ['159632', '159941'],
+    items: [{ code: '159941', name: '纳指ETF广发', gap_bps: 59.9, switch: true }, { code: '159632', name: '纳指ETF华安', gap_bps: 9, switch: false }] };
+  const p = closePlan(snap);
+  assert.equal(p.action, 'switch');
+  assert.equal(p.head, '盘后换到 汇添富');
+  assert.deepEqual(p.from, ['广发']);
+  assert.match(p.detail, /广发 比它贵 0\.60%/);
+  const hold = closePlan({ ...snap, basis: '1456', items: snap.items.map((i) => ({ ...i, switch: false })) });
+  assert.equal(hold.action, 'hold');
+  assert.equal(hold.final, false);
+  assert.match(hold.detail, /华安 只比 汇添富 贵 0\.09%/);
+  assert.equal(closePlan({ enter: 15, cheapest: '159660', cheapest_name: '汇添富', holding: null }).action, 'none');
+  assert.equal(closePlan({ enter: 15, basis: 'close', cheapest: '159632', holding: '159659', holding_name: '招商', gap_bps: 26, switch: true }).action, 'switch');
+  assert.equal(closePlan(null), null);
 });

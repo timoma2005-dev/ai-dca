@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { shortName } from './rotatorCharts.js';
 
-// 顶部「我拿着 X · 阈值 N bps」：平时一行，点开后点基金即保存持仓，阈值步进/快捷档改完自动保存。
+// 顶部「我拿着 X、Y · 阈值 N bps」：平时一行，点开后点基金选中/取消（可多选）即保存持仓，阈值步进/快捷档改完自动保存。
 const PRESETS = [20, 30, 50];
 const STEP = 5;
 
-export default function HoldingSettings({ pool, code, enter, settings, isOwner, onHolding, onEnter }) {
+const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
+export default function HoldingSettings({ pool, codes, enter, settings, isOwner, onHolding, onEnter }) {
   const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState('');
+  const [pending, setPending] = useState(null);
   const [holdMsg, setHoldMsg] = useState('');
   const [val, setVal] = useState('');
   const [enterMsg, setEnterMsg] = useState('');
@@ -17,23 +19,24 @@ export default function HoldingSettings({ pool, code, enter, settings, isOwner, 
   const min = settings?.min ?? 1;
   const max = settings?.max ?? 500;
   const nameOf = (c) => shortName(pool.find((r) => r.code === c)?.name, c);
-  const shown = pending || code;
+  const shown = pending || codes || [];
 
   useEffect(() => {
     if (!dirty.current && enter !== null && enter !== undefined) setVal(String(enter));
   }, [enter]);
-  useEffect(() => { if (pending && pending === code) setPending(''); }, [code, pending]);
+  useEffect(() => { if (pending && sameSet(pending, codes || [])) setPending(null); }, [codes, pending]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  async function pick(c) {
-    if (c === shown) return;
-    setPending(c);
+  async function toggle(c) {
+    const next = shown.includes(c) ? shown.filter((x) => x !== c) : [...shown, c];
+    if (!next.length) { setHoldMsg('至少选一只'); return; }
+    setPending(next);
     setHoldMsg('保存中…');
     try {
-      await onHolding(c);
-      setHoldMsg(`已换成 ${nameOf(c)}，约 5 秒内生效`);
+      await onHolding(next);
+      setHoldMsg(`已保存：${next.map(nameOf).join('、')}，约 5 秒内生效`);
     } catch (err) {
-      setPending('');
+      setPending(null);
       setHoldMsg(err?.message || '保存失败');
     }
   }
@@ -68,10 +71,10 @@ export default function HoldingSettings({ pool, code, enter, settings, isOwner, 
   return (
     <div className="rounded-xl border border-border bg-card">
       <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm sm:px-4">
-        {shown ? (
+        {shown.length ? (
           <span className="min-w-0 flex-1 truncate">
-            我拿着 <span className="rounded-md bg-sky-500/15 px-1.5 py-0.5 font-semibold text-sky-700">{nameOf(shown)}</span>
-            <span className="mx-1.5 text-muted-foreground">·</span>
+            我拿着 {shown.map((c) => <span key={c} className="mr-1 rounded-md bg-sky-500/15 px-1.5 py-0.5 font-semibold text-sky-700">{nameOf(c)}</span>)}
+            <span className="mx-1 text-muted-foreground">·</span>
             阈值 <span className="font-semibold tabular-nums">{val || '—'}</span> bps
           </span>
         ) : <span className="flex-1 text-amber-700">还没设持仓，点这里选</span>}
@@ -85,15 +88,16 @@ export default function HoldingSettings({ pool, code, enter, settings, isOwner, 
           <div>
             <div className="mb-1.5 flex items-baseline justify-between text-xs text-muted-foreground">
               <span className="font-medium text-foreground">我的持仓</span>
-              <span>点一下就保存</span>
+              <span>可多选，点一下选中/取消</span>
             </div>
             <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
               {pool.map((r) => (
                 <button
                   key={r.code}
                   type="button"
-                  onClick={() => pick(r.code)}
-                  className={`truncate rounded-lg border px-1 py-2 text-sm ${r.code === shown ? 'border-sky-600 bg-sky-600 font-medium text-white' : 'border-border bg-background'}`}
+                  aria-pressed={shown.includes(r.code)}
+                  onClick={() => toggle(r.code)}
+                  className={`truncate rounded-lg border px-1 py-2 text-sm ${shown.includes(r.code) ? 'border-sky-600 bg-sky-600 font-medium text-white' : 'border-border bg-background'}`}
                 >{shortName(r.name, r.code)}</button>
               ))}
             </div>
