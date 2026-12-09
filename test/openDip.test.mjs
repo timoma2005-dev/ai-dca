@@ -46,3 +46,19 @@ test('without held 10:30 funds it shows the whole list and says so', () => {
   assert.equal(v.rows.length, 1);
   assert.match(v.lines.join(), /不在今天 10:30 开盘的名单/);
 });
+
+test('after 15:00 it previews the next trading day from today 15:00', () => {
+  const v = openDipView({ ...base, phase: 'done', signal: null, nq_base: null, funds: [fund('159632', '纳指ETF华安', { held: true, p0: 2.3, target: 2.28, hit: true })],
+    next: { from_day: '2026-12-09', base: { t: '2026-12-09 15:00', p: 200 }, now: { t: '2026-12-09 19:26', p: 199 }, pct: -0.5, preview: 'trigger' } });
+  assert.equal(v.tag, '下个交易日');
+  assert.equal(v.nq, -0.5);
+  assert.equal(v.from, '2026-12-09');
+  assert.equal(v.rows.length, 0);
+  assert.match(v.lines[0], /会触发，下个交易日 10:25 定/);
+});
+
+test('weekend preview says NQ up means no trigger', () => {
+  const v = openDipView({ ...base, phase: 'closed', trading: false, funds: [],
+    next: { from_day: '2026-12-11', base: { t: '2026-12-11 15:00', p: 100 }, now: { t: '2026-12-12 05:59', p: 101 }, pct: 1, preview: 'up' } });
+  assert.match(v.lines[0], /不触发（NQ 上涨）/);
+});

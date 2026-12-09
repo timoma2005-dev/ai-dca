@@ -18,9 +18,17 @@ export function openDipView(od) {
   const sig = pre ? od.preview : od.signal;
   const nq = pre ? od.nq_now_pct : od.nq_sig_pct;
   const v = {
-    rows, mine: mine.length > 0, nq, nqLabel: pre ? `现在 ${od.nq_now?.t?.slice(11) || '—'}` : '10:25', tone: 'wait', tag: '—', lines: []
+    rows, mine: mine.length > 0, nq, nqLabel: pre ? `现在 ${od.nq_now?.t?.slice(11) || '—'}` : '10:25', from: od.prev_day, tone: 'wait', tag: '—', lines: []
   };
   const say = (tone, tag, ...lines) => Object.assign(v, { tone, tag, lines: lines.filter(Boolean) });
+  const nx = od.next;
+  if (nx) {
+    Object.assign(v, { rows: [], nq: nx.pct, nqLabel: `现在 ${nx.now?.t?.slice(11) || '—'}`, from: nx.from_day });
+    const from = nx.from_day?.slice(5);
+    if (!nx.base) return say('stop', '没数据', `没拿到 ${from} 15:00 的 NQ，下个交易日不做。`);
+    if (nx.pct === null || nx.pct === undefined) return say('wait', '下个交易日', `${from} 15:00 以后 NQ 还没有新价格，下个交易日 10:25 定。`);
+    return say('wait', '下个交易日', `照现在${nx.preview === 'trigger' ? '会触发' : `不触发（${STOP[nx.preview]}）`}，下个交易日 10:25 定。`);
+  }
   const notMine = !mine.length && all.length ? '你持有的基金不在今天 10:30 开盘的名单里。' : '';
 
   if (od.phase === 'closed' || od.trading === false) return say('stop', '不开市', '今天 A 股不开市，不做。');

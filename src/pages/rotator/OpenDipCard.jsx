@@ -26,7 +26,7 @@ export function OpenDipView({ od, fold }) {
     <div className={`rounded-xl border px-3 py-3 text-sm tabular-nums sm:px-4 ${box}`}>
       <div className="flex items-center gap-2">
         <span className="font-medium">10:30 开盘回落</span>
-        <span className="text-xs text-muted-foreground">NQ {od.prev_day?.slice(5) || '昨'} 15:00 起</span>
+        <span className="text-xs text-muted-foreground">NQ {v.from?.slice(5) || '昨'} 15:00 起</span>
         <span className={`ml-auto rounded-full px-2.5 py-0.5 text-sm font-semibold ${tagCls}`}>{v.tag}</span>
       </div>
       <div className="mt-2 flex items-baseline gap-2">
