@@ -3,6 +3,7 @@ import { apiUrl } from '../../app/apiBase.js';
 import { authHeaders, rotatorPath } from './rotatorApi.js';
 import { shortName } from './rotatorCharts.js';
 import { OPEN_DIP_REFRESH_MS, openDipView } from './openDip.js';
+import { FoldClose, FoldLine } from './Fold.jsx';
 
 const pct = (v) => (v === null || v === undefined ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`);
 const px = (v) => (v ? v.toFixed(3) : '—');
@@ -14,10 +15,11 @@ const TONE = {
   done: ['border-border bg-card', 'bg-muted text-muted-foreground']
 };
 
-export function OpenDipView({ od }) {
+export function OpenDipView({ od, fold }) {
   const v = openDipView(od);
   if (!v) return null;
   const [box, tagCls] = TONE[v.tone] || TONE.wait;
+  if (fold && !fold.open) return <FoldLine title="10:30 开盘回落" summary={`${v.tag} · NQ ${pct(v.nq)}`} onOpen={fold.toggle} tone={v.tone === 'go' || v.tone === 'alert' ? box : ''} />;
   const priced = v.rows.some((r) => r.p0);
   const strong = v.tone === 'go' || v.tone === 'alert';
   return (
@@ -54,11 +56,12 @@ export function OpenDipView({ od }) {
       <div className="mt-2 text-xs text-muted-foreground">
         只提示，不下单。是否打到按行情最低价估算，以实际成交为准。每笔低于约 18 万先算 5 元佣金。{od.nq_src ? ` NQ：${od.nq_src}。` : ''}
       </div>
+      {fold ? <FoldClose onClose={fold.toggle} /> : null}
     </div>
   );
 }
 
-export default function OpenDipCard({ pool, holdings }) {
+export default function OpenDipCard({ pool, holdings, fold }) {
   const [od, setOd] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -76,5 +79,5 @@ export default function OpenDipCard({ pool, holdings }) {
     const t = setInterval(load, OPEN_DIP_REFRESH_MS);
     return () => { alive = false; clearInterval(t); };
   }, [pool, holdings]);
-  return <OpenDipView od={od} />;
+  return <OpenDipView od={od} fold={fold} />;
 }

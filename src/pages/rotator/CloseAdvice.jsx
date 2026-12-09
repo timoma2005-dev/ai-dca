@@ -1,4 +1,5 @@
 import { closeAdvice, closePlan, shortName } from './rotatorCharts.js';
+import { FoldClose, FoldLine } from './Fold.jsx';
 
 // 收盘调仓：14:56 预估，15:01 按收盘价定。只给一句结论 + 一句依据；要换时提示盘后先看目标有没有卖单，再分块先买后卖（买不进就是没换，不会空仓过夜）。只提示，不下单。
 const hhmmss = (ts) => (ts ? new Date(ts * 1000).toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' }) : '');
@@ -25,7 +26,7 @@ function BookLine({ plan }) {
   return <div className={`mt-1 border-t border-orange-500/20 pt-1 text-xs font-medium ${cls}`}>{text}</div>;
 }
 
-export default function CloseAdvice({ close, rows, holding, cheapest, gap }) {
+export default function CloseAdvice({ close, rows, holding, cheapest, gap, fold }) {
   const name = (code) => {
     const r = (rows || []).find((x) => x.code === code);
     return r ? shortName(r.name, code) : code;
@@ -45,6 +46,7 @@ export default function CloseAdvice({ close, rows, holding, cheapest, gap }) {
   const strong = hit && plan.final;
   const blocked = plan.book?.state === 'empty';
   const comp = close?.composite?.code && close.composite.code !== close.cheapest ? name(close.composite.code) : null;
+  if (fold && !fold.open) return <FoldLine title="收盘调仓" summary={plan.head} onOpen={fold.toggle} />;
   return (
     <div className={`rounded-xl border px-3 py-2.5 text-sm leading-6 tabular-nums sm:px-4 ${strong && !blocked ? 'border-orange-500/50 bg-orange-100/70 dark:bg-orange-500/15' : strong ? 'border-red-500/40 bg-red-50 dark:bg-red-500/10' : 'border-border bg-card'}`}>
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -55,6 +57,7 @@ export default function CloseAdvice({ close, rows, holding, cheapest, gap }) {
       <div className="text-muted-foreground">{plan.detail}</div>
       {strong ? <BookLine plan={plan} /> : null}
       {comp ? <div className="text-xs text-muted-foreground">合成分更推荐 {comp}</div> : null}
+      {fold ? <FoldClose onClose={fold.toggle} /> : null}
     </div>
   );
 }

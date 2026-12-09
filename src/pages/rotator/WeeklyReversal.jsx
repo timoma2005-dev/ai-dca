@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiUrl } from '../../app/apiBase.js';
 import { authHeaders, rotatorPath } from './rotatorApi.js';
 import { shortName } from './rotatorCharts.js';
+import { FoldClose, FoldLine } from './Fold.jsx';
 
 // 周反转提示（只提示，不下单）：本周涨幅 = 现价（或最近收盘）/ 上周最后一个交易日收盘。
 // 规则来自周线回测：周五收盘前，持仓本周涨幅比最弱者高 ≥ 阈值（1%）就切到最弱的，之后一直拿到下次信号，不切回。
@@ -20,7 +21,7 @@ function advice(w, name) {
   return `${base}，按上周五收盘已满足 ${w.threshold_pct}%。`;
 }
 
-export default function WeeklyReversal({ pool, holding }) {
+export default function WeeklyReversal({ pool, holding, fold }) {
   const [w, setW] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -48,6 +49,7 @@ export default function WeeklyReversal({ pool, holding }) {
   const tag = !w.holding ? '未设持仓' : w.holding === weak.code ? '不动' : hit ? (w.live && !w.is_friday ? '周五再看' : '切换') : '不切';
   const tagCls = hit ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground';
   const color = (v) => (v > 0 ? 'text-red-600' : v < 0 ? 'text-emerald-600' : '');
+  if (fold && !fold.open) return <FoldLine title="周五换车" summary={`${tag}${gap === undefined ? '' : ` · 差 ${gap.toFixed(2)}%`}`} onOpen={fold.toggle} />;
   return (
     <div className={`rounded-xl border px-3 py-3 text-sm tabular-nums sm:px-4 ${hit ? 'border-orange-500/50 bg-orange-100/70 dark:bg-orange-500/15' : 'border-border bg-card'}`}>
       <div className="flex items-center gap-2">
@@ -81,6 +83,7 @@ export default function WeeklyReversal({ pool, holding }) {
           ))}
         </div>
       </details>
+      {fold ? <FoldClose onClose={fold.toggle} /> : null}
     </div>
   );
 }

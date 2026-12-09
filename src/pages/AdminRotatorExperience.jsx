@@ -8,6 +8,7 @@ import HoldingSettings from './rotator/HoldingSettings.jsx';
 import LivePerf from './rotator/LivePerf.jsx';
 import OpenDipCard from './rotator/OpenDipCard.jsx';
 import WeeklyReversal from './rotator/WeeklyReversal.jsx';
+import { useFold } from './rotator/Fold.jsx';
 import { ROTATOR_POOLS, authHeaders, loadPool, rotatorPath, savePool } from './rotator/rotatorApi.js';
 
 // 日内轮动看板（adminRotator，VIP 及以上，2026-12-07 自 SVIP 下放）：cn 上腾讯行情源的 ratio_rotator 影子实例。
@@ -110,6 +111,9 @@ export default function AdminRotatorExperience() {
   const settings = data?.settings || null;
   const enter = settings?.enter_bps ?? st?.params?.enter;
   const gap = st?.gap_bps;
+  const foldOpenDip = useFold('open');
+  const foldClose = useFold('close');
+  const foldWeekly = useFold('weekly');
 
   const statusText = `腾讯行情 · 每 5 秒刷新 · 更新于 ${clock(st?.updated_at)}${stale && st ? '（非实时）' : ''}`;
 
@@ -166,15 +170,16 @@ export default function AdminRotatorExperience() {
         ))}
       </div>
 
+      {tab === 'live' && pool === 'ndx' ? <OpenDipCard key={`od-${pool}`} pool={pool} holdings={heldCodes.join(',')} fold={foldOpenDip} /> : null}
+
       {tab === 'perf' ? <LivePerf key={`perf-${pool}`} poolKey={pool} close={data?.close} /> : null}
 
       {tab === 'perf' ? null : tab === 'pnl'
         ? <SwitchPnlCard key={`pnl-${pool}`} poolKey={pool} pool={poolRows} quotes={data?.quotes} holding={holding} commBps={st?.params?.comm_bps ?? 0.5} />
         : <DeviationBars key={`dev-${pool}`} pool={pool} rows={rows} quotes={data?.quotes} holdings={heldCodes} cheapest={st?.cheapest} enter={enter} at={clock(st?.updated_at)} />}
 
-      {tab === 'live' ? <CloseAdvice close={data?.close} rows={rows} holding={holding} cheapest={st?.cheapest} gap={gap} /> : null}
-      {tab === 'live' && pool === 'ndx' ? <OpenDipCard key={`od-${pool}`} pool={pool} holdings={heldCodes.join(',')} /> : null}
-      {tab === 'live' && pool === 'ndx' ? <WeeklyReversal key={`wk-${pool}`} pool={pool} holding={savedCode} /> : null}
+      {tab === 'live' ? <CloseAdvice close={data?.close} rows={rows} holding={holding} cheapest={st?.cheapest} gap={gap} fold={foldClose} /> : null}
+      {tab === 'live' && pool === 'ndx' ? <WeeklyReversal key={`wk-${pool}`} pool={pool} holding={savedCode} fold={foldWeekly} /> : null}
     </div>
   );
 }
