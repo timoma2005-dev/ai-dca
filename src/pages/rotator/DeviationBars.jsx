@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { deviationBars, emptyHint, inLunch, quoteRows, shanghaiDay } from './rotatorCharts.js';
+import { deviationBars, emptyHint, inLunch, premSummary, quoteRows, shanghaiDay } from './rotatorCharts.js';
 import { poolStoreKey } from './rotatorApi.js';
 
 const LAST_KEY = 'aidca.rotator.lastbars.v1';
@@ -117,28 +117,51 @@ function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch }) {
   );
 }
 
-// 还没有偏离（盘前、10:30 基准没出来、轮动没跑）：照样列现价和今天涨跌
+// 还没有偏离（盘前、10:30 基准没出来、轮动没跑）：照样列现价、今天涨跌和实时溢价
+const premText = (v) => (v === null || v === undefined ? '—' : `${v.toFixed(2)}%`);
+function PremSummary({ rows, holdings }) {
+  const s = premSummary(rows, holdings);
+  if (!s) return null;
+  return (
+    <div className="mt-3 rounded-lg bg-amber-100/60 px-3 py-2 text-sm leading-6 tabular-nums dark:bg-amber-500/10">
+      <div>在交易的 {s.count} 只里溢价最低：<b>{s.low.name}</b> {premText(s.low.prem)}</div>
+      {s.held.map((h) => (
+        <div key={h.code}>
+          {h.halted ? `${h.name} 停牌中` : h.self ? `${h.name} 就是溢价最低的` : <>{h.name} 比它高 <b>{h.gap.toFixed(2)}</b> 个百分点</>}
+        </div>
+      ))}
+      <div className="text-xs text-muted-foreground">
+        {s.halted ? `${s.halted} 只停牌，一般 10:30 复牌。` : ''}溢价按基金公司 IOPV 算，仅供参考，换不换看 10:30 后的偏离
+      </div>
+    </div>
+  );
+}
+
 function QuoteList({ rows, holdings, title }) {
   const t = rows.find((r) => r.time)?.time;
+  const hasPrem = rows.some((r) => r.prem !== null || r.halted);
+  const cols = hasPrem ? 'grid-cols-[1fr_3.75rem_4rem_4rem]' : 'grid-cols-[1fr_4rem_4.5rem]';
   return (
     <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
       <div className="text-sm font-medium">
         <span className="mr-1 rounded bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">{title} · 偏离稍后出</span>
-        <span className="tabular-nums">{t || '—'}</span> 各只今天涨跌
+        <span className="tabular-nums">{t || '—'}</span> {hasPrem ? '各只实时溢价' : '各只今天涨跌'}
       </div>
-      <div className="mt-1 text-xs text-muted-foreground">偏离要等 10:30 基准算出来；先看涨跌，每 5 秒刷新</div>
-      <div className="mt-3 grid grid-cols-[1fr_4rem_4.5rem] whitespace-nowrap px-1 text-[11px] font-medium text-muted-foreground sm:text-xs">
-        <div>基金</div><div className="text-right">现价</div><div className="text-right">涨跌</div>
+      <div className="mt-1 text-xs text-muted-foreground">偏离要等 10:30 基准算出来；先看{hasPrem ? '溢价和涨跌' : '涨跌'}，每 5 秒刷新</div>
+      <div className={`mt-3 grid ${cols} whitespace-nowrap px-1 text-[11px] font-medium text-muted-foreground sm:text-xs`}>
+        <div>基金</div><div className="text-right">现价</div><div className="text-right">涨跌</div>{hasPrem ? <div className="text-right">溢价</div> : null}
       </div>
       <div className="mt-1 space-y-0.5 text-sm tabular-nums">
         {rows.map((r) => (
-          <div key={r.code} className={`grid grid-cols-[1fr_4rem_4.5rem] items-center whitespace-nowrap rounded px-1 py-0.5 ${holdings.includes(r.code) ? 'bg-sky-100/70 dark:bg-sky-500/15' : ''}`} title={r.code}>
+          <div key={r.code} className={`grid ${cols} items-center whitespace-nowrap rounded px-1 py-0.5 ${holdings.includes(r.code) ? 'bg-sky-100/70 dark:bg-sky-500/15' : ''} ${r.halted ? 'text-muted-foreground' : ''}`} title={r.code}>
             <div className={`truncate ${holdings.includes(r.code) ? 'font-semibold' : ''}`}>{r.name}{holdings.includes(r.code) ? <span className="ml-1 text-xs font-semibold">← 我拿着</span> : null}</div>
             <div className="text-right text-xs text-muted-foreground">{px3(r.price)}</div>
-            <div className={`text-right text-xs font-medium ${chgCls(r.chg)}`}>{chgText(r.chg)}</div>
+            <div className={`text-right text-xs font-medium ${r.halted ? '' : chgCls(r.chg)}`}>{r.halted ? '—' : chgText(r.chg)}</div>
+            {hasPrem ? <div className="text-right text-xs font-medium">{r.halted ? '停牌' : premText(r.prem)}</div> : null}
           </div>
         ))}
       </div>
+      <PremSummary rows={rows} holdings={holdings} />
     </div>
   );
 }

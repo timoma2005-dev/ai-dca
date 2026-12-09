@@ -24,12 +24,27 @@ export function chgPct(row) {
   return px > 0 && prev > 0 ? Math.round((px / prev - 1) * 10000) / 100 : null;
 }
 
-// 没有偏离时（盘前、10:30 基准还没出来、进程没跑）只列现价和涨跌，按涨跌从低到高
+// 没有偏离时（盘前、10:30 基准还没出来、进程没跑）只列现价、涨跌和实时溢价：
+// 有溢价的按溢价从低到高，停牌的排最后，其余按涨跌从低到高
 export function quoteRows(quotes) {
+  const num = (v) => (v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null);
+  const key = (r) => [r.halted ? 2 : r.prem === null ? 1 : 0, r.prem ?? r.chg ?? Infinity];
   return (quotes || [])
     .filter((q) => q && Number(q.price) > 0)
-    .map((q) => ({ code: q.code, name: shortName(q.name, q.code), price: Number(q.price), chg: chgPct(q), time: q.quote_time || '' }))
-    .sort((a, b) => (a.chg ?? Infinity) - (b.chg ?? Infinity));
+    .map((q) => ({ code: q.code, name: shortName(q.name, q.code), price: Number(q.price), chg: chgPct(q), time: q.quote_time || '', prem: q.halted ? null : num(q.prem_pct), halted: !!q.halted }))
+    .sort((a, b) => { const [ka, va] = key(a); const [kb, vb] = key(b); return ka - kb || va - vb; });
+}
+
+// 10:30 前的溢价参考：在交易的几只里溢价最低的那只，以及每只持仓比它高多少（百分点）
+export function premSummary(rows, holdings) {
+  const live = rows.filter((r) => !r.halted && r.prem !== null);
+  if (live.length < 2) return null;
+  const low = live.reduce((a, b) => (b.prem < a.prem ? b : a));
+  const held = rows.filter((r) => holdings.includes(r.code)).map((r) => ({
+    code: r.code, name: r.name, halted: r.halted, self: r.code === low.code,
+    gap: r.halted || r.prem === null ? null : Math.round((r.prem - low.prem) * 100) / 100
+  }));
+  return { low, count: live.length, halted: rows.filter((r) => r.halted).length, held };
 }
 
 export function deviationBars(rows) {
@@ -319,7 +334,8 @@ export function emptyHint(now = Date.now()) {
   const wd = d.getUTCDay();
   const m = d.getUTCHours() * 60 + d.getUTCMinutes();
   if (wd === 0 || wd === 6) return ['今天休市', '下个交易日开盘后显示'];
-  if (m < 10 * 60 + 25) return ['还没开盘', '开盘后显示（轮动 10:25 启动，之后每 5 秒刷新）'];
+  if (m < 9 * 60 + 30) return ['还没开盘', '开盘后显示（偏离 10:30 起算，之后每 5 秒刷新）'];
+  if (m < 10 * 60 + 31) return ['10:30 前', '偏离 10:30 起算，之后每 5 秒刷新'];
   if (m >= 11 * 60 + 30 && m < 13 * 60) return ['午休中', '13:00 开盘后显示'];
   if (m >= 15 * 60) return ['今天已收盘', '下个交易日开盘后显示'];
   return ['暂时没有行情', '可能休市或行情还没到，几秒后会自动刷新'];

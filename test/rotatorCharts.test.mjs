@@ -161,6 +161,7 @@ test('emptyHint: market-closed messages by Shanghai time', async () => {
   const { emptyHint } = await import('../src/pages/rotator/rotatorCharts.js');
   const at = (s) => Date.parse(`${s}+08:00`);
   assert.equal(emptyHint(at('2026-11-27T08:46:00'))[0], '还没开盘');
+  assert.equal(emptyHint(at('2026-11-27T09:52:00'))[0], '10:30 前');
   assert.equal(emptyHint(at('2026-11-27T12:00:00'))[0], '午休中');
   assert.equal(emptyHint(at('2026-11-27T15:30:00'))[0], '今天已收盘');
   assert.equal(emptyHint(at('2026-11-28T10:00:00'))[0], '今天休市');
@@ -289,4 +290,21 @@ test('closePlan reads the after-hours book of the target', () => {
   assert.equal(at({ phase: 'pre' }).book.state, 'pre');
   assert.equal(at({ phase: 'open', error: true }).book.state, 'unknown');
   assert.equal(closePlan({ ...snap, basis: '1456', book: { phase: 'open', ask_lots: 0 } }).book, null);
+});
+
+test('quoteRows/premSummary: live premium before 10:30, halted last', async () => {
+  const { premSummary } = await import('../src/pages/rotator/rotatorCharts.js');
+  const rows = quoteRows([
+    { code: '159612', name: '标普500ETF国泰', price: 1.987, prev_close: 1.987, halted: true, prem_pct: null },
+    { code: '159655', name: '标普500ETF华夏', price: 1.919, prev_close: 1.927, prem_pct: 8.78 },
+    { code: '513650', name: '标普500ETF南方', price: 1.908, prev_close: 1.918, prem_pct: 8.92 },
+    { code: '513500', name: '标普500ETF博时', price: 2.555, prev_close: 2.555, halted: true }
+  ]);
+  assert.deepEqual(rows.map((r) => r.code), ['159655', '513650', '159612', '513500']);
+  const s = premSummary(rows, ['513650', '513500']);
+  assert.equal(s.low.code, '159655');
+  assert.equal(s.count, 2);
+  assert.equal(s.halted, 2);
+  assert.deepEqual(s.held.map((h) => [h.code, h.gap, h.halted]), [['513650', 0.14, false], ['513500', null, true]]);
+  assert.equal(premSummary(rows.slice(0, 1), []), null);
 });
