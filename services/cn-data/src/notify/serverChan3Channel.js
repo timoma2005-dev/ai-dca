@@ -141,8 +141,12 @@ function sc3Sleep(ms) {
 }
 
 // cn 主机到 push.ft07.com 的 TCP 偶发 ETIMEDOUT（2026-10-16 实测）：
-// 只有底层网络错误可重试，HTTP 4xx（如 Invalid sendkey）直接抛错不重试。
+// 底层网络错误可重试；HTTP 4xx（如 Invalid sendkey）直接抛错不重试。
+// 2026-12-10：Server酱 服务端间歇性 5xx/429（批量推送时约 15% 失败）也纳入重试。
 function isRetryableServerChan3Error(error) {
+  const status = Number(error && error.httpStatus) || 0;
+  if (status === 429 || status >= 500) return true;
+  if (status >= 400) return false;
   const cause = error && error.cause;
   const code = cause && cause.code ? String(cause.code) : '';
   if (['ETIMEDOUT', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EPIPE', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'].includes(code)) return true;
@@ -178,7 +182,9 @@ export async function sendServerChan3Notification({ uid = '', sendKey = '', ...n
       const rawText = await response.text();
 
       if (!response.ok) {
-        throw new Error(rawText || `Server酱³ 推送失败：状态 ${response.status}`);
+        const error = new Error(rawText || `Server酱³ 推送失败：状态 ${response.status}`);
+        error.httpStatus = response.status;
+        throw error;
       }
 
       return {
