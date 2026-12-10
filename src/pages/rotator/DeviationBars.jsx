@@ -12,7 +12,7 @@ const chgCls = (v) => (v > 0 ? 'text-red-600 dark:text-red-400' : v < 0 ? 'text-
 const GRID = 'grid-cols-[3.5rem_3rem_3.25rem_1fr_1fr] sm:grid-cols-[4.5rem_3.5rem_4rem_1fr_1fr]';
 const px3 = (v) => (Number.isFinite(Number(v)) && v !== null ? Number(v).toFixed(3) : '—');
 
-function Summary({ bars, holdings, cheapest, enter }) {
+function Summary({ bars, holdings, cheapest, enter, auction }) {
   const c = bars.find((b) => b.code === cheapest);
   if (!c) return null;
   const hs = bars.filter((b) => holdings.includes(b.code));
@@ -28,7 +28,7 @@ function Summary({ bars, holdings, cheapest, enter }) {
         const hit = Number.isFinite(enter) && gap >= enter;
         return <div key={h.code}>{h.name} 比它贵 <b>{(gap / 100).toFixed(2)}%</b> → {hit ? <b className="text-orange-700">换</b> : '不换'}</div>;
       })}
-      <div className="text-xs text-muted-foreground">盘中阈值 {th}</div>
+      <div className="text-xs text-muted-foreground">{auction ? '收盘阈值' : '盘中阈值'} {th}</div>
     </>
   );
 }
@@ -47,7 +47,7 @@ export default function DeviationBars(props) {
   return <Bars {...use} lunch={lunch} />;
 }
 
-function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch }) {
+function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch, auction, closeEnter }) {
   const bars = deviationBars(rows);
   if (!bars.length) {
     const [title, sub] = emptyHint();
@@ -64,6 +64,7 @@ function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch }) {
     <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
       <div className="text-sm font-medium">
         {lunch ? <span className="mr-1 rounded bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">午休中 · 13:00 恢复</span> : null}
+        {auction ? <span className="mr-1 rounded bg-orange-100 px-1.5 py-0.5 text-xs font-normal text-orange-800 dark:bg-orange-500/15 dark:text-orange-300">收盘竞价 · 虚拟撮合价</span> : null}
         <span className="tabular-nums">{at || '—'}</span> 各只比今天的基准贵/便宜多少
       </div>
       <div className="mt-1 text-xs text-muted-foreground">
@@ -111,7 +112,7 @@ function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch }) {
         })}
       </div>
       <div className="mt-3 rounded-lg bg-amber-100/60 px-3 py-2 text-sm leading-6 tabular-nums dark:bg-amber-500/10">
-        <Summary bars={bars} holdings={holdings} cheapest={cheapest} enter={enter} />
+        <Summary bars={bars} holdings={holdings} cheapest={cheapest} enter={auction && Number.isFinite(closeEnter) ? closeEnter : enter} auction={auction} />
       </div>
     </div>
   );

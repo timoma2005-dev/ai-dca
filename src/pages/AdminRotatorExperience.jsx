@@ -176,7 +176,7 @@ export default function AdminRotatorExperience() {
 
       {tab === 'perf' ? null : tab === 'pnl'
         ? <SwitchPnlCard key={`pnl-${pool}`} poolKey={pool} pool={poolRows} quotes={data?.quotes} holding={holding} commBps={st?.params?.comm_bps ?? 0.5} />
-        : <DeviationBars key={`dev-${pool}`} pool={pool} rows={rows} quotes={data?.quotes} holdings={heldCodes} cheapest={st?.cheapest} enter={enter} at={clock(st?.updated_at)} />}
+        : <DeviationBars key={`dev-${pool}`} pool={pool} rows={rows} quotes={data?.quotes} holdings={heldCodes} cheapest={st?.cheapest} enter={enter} auction={!!st?.auction} closeEnter={data?.close?.enter} at={clock(st?.updated_at)} />}
 
       {tab === 'live' ? <CloseAdvice close={data?.close} rows={rows} holding={holding} cheapest={st?.cheapest} gap={gap} fold={foldClose} /> : null}
       {tab === 'live' && pool === 'ndx' ? <WeeklyReversal key={`wk-${pool}`} pool={pool} holding={savedCode} fold={foldWeekly} /> : null}

@@ -292,6 +292,21 @@ test('closePlan reads the after-hours book of the target', () => {
   assert.equal(closePlan({ ...snap, basis: '1456', book: { phase: 'open', ask_lots: 0 } }).book, null);
 });
 
+test('closePlan during the closing auction gives both limit orders', () => {
+  const snap = { enter: 15, basis: 'auction', at: 1796885945, cheapest: '513500', cheapest_name: '标普500ETF博时', cheapest_px: 2.546, holdings: ['513650'],
+    items: [{ code: '513650', name: '标普500ETF南方', price: 1.911, gap_bps: 30.1, switch: true }] };
+  const p = closePlan(snap);
+  assert.equal(p.action, 'switch');
+  assert.equal(p.auction, true);
+  assert.equal(p.final, false);
+  assert.equal(p.head, '竞价换到 博时');
+  assert.equal(p.book, null);
+  assert.deepEqual(p.orders, { buy: '2.572', sells: [{ name: '南方', px: '1.891' }] });
+  const hold = closePlan({ ...snap, items: [{ ...snap.items[0], gap_bps: 5, switch: false }] });
+  assert.equal(hold.head, '不换');
+  assert.equal(hold.orders, undefined);
+});
+
 test('quoteRows/premSummary: live premium before 10:30, halted last', async () => {
   const { premSummary } = await import('../src/pages/rotator/rotatorCharts.js');
   const rows = quoteRows([

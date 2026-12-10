@@ -383,21 +383,23 @@ export function closePlan(close) {
   const pctText = (bps) => `${(bps / 100).toFixed(2)}%`;
   const enter = Number.isFinite(close.enter) ? close.enter : CLOSE_ENTER_BPS;
   const final = close.basis === 'close';
+  const auction = close.basis === 'auction';
   const target = shortName(close.cheapest_name || '', close.cheapest);
   const items = (Array.isArray(close.items) ? close.items
     : (close.holding && Number.isFinite(close.gap_bps)
       ? [{ code: close.holding, name: close.holding_name, gap_bps: close.gap_bps, switch: close.switch }] : []))
     .map((i) => ({ ...i, name: shortName(i.name || '', i.code) }));
-  const base = { final, enter, target, th: pctText(enter) };
+  const base = { final, auction, enter, target, th: pctText(enter) };
   const held = close.holdings?.length || close.holding;
   if (!held) return { ...base, action: 'none', head: '未设置持仓', detail: `最便宜的是 ${target}` };
   if (!items.length) return { ...base, action: 'none', head: '无法判断', detail: '没有持仓这几只的偏离数据' };
   const sw = items.filter((i) => i.switch);
   if (sw.length) {
     const book = final ? bookState(close.book) : null;
+    const orders = auction ? auctionOrders(close.cheapest_px, sw) : null;
     return {
-      ...base, action: 'switch', from: sw.map((i) => i.name), book,
-      head: book?.state === 'empty' ? `暂不换：${target} 没有卖单` : `${final ? '盘后' : '预估'}换到 ${target}`,
+      ...base, action: 'switch', from: sw.map((i) => i.name), book, orders,
+      head: book?.state === 'empty' ? `暂不换：${target} 没有卖单` : `${final ? '盘后' : auction ? '竞价' : '预估'}换到 ${target}`,
       detail: `${sw.map((i) => `${i.name} 比它贵 ${pctText(i.gap_bps)}`).join('，')}（阈值 ${pctText(enter)}）`
     };
   }
@@ -405,6 +407,14 @@ export function closePlan(close) {
     ...base, action: 'hold', head: '不换',
     detail: `${items.map((i) => (i.code === close.cheapest ? `${i.name} 已是最便宜的` : `${i.name} 只比 ${target} 贵 ${pctText(i.gap_bps)}`)).join('，')}（阈值 ${pctText(enter)}）`
   };
+}
+
+// 收盘集合竞价同时挂的两单：买价比虚拟撮合价高 1%、卖价低 1%（按 0.001 取整），保证成交，实际都按收盘价成交。
+export function auctionOrders(buyPx, items) {
+  const tick = (v, up) => (Number.isFinite(v) && v > 0 ? (up ? Math.ceil(v * 1000 - 1e-6) : Math.floor(v * 1000 + 1e-6)) / 1000 : null);
+  const buy = tick(buyPx * 1.01, true);
+  if (buy === null) return null;
+  return { buy: buy.toFixed(3), sells: items.map((i) => ({ name: i.name, px: tick(i.price * 0.99, false)?.toFixed(3) ?? null })) };
 }
 
 // 盘后目标那只的挂单：pre=15:05 前，open 时 ask>0 可以先买、ask=0 不换，closed=15:30 后。
