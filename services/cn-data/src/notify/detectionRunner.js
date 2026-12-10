@@ -3,7 +3,7 @@ import { openDb } from '../db.js';
 import { getTodayShanghaiDate, isTradingDayShanghai } from './detectionSupport.js';
 import { runDetectionCycle } from './detection.js';
 import { runHoldingsSummary } from './holdingsSummary.js';
-import { buildEveningDigest, writeEveningDigestFile, runEveningDigestForAccount } from './eveningDigest.js';
+import { buildEveningDigest, writeEveningDigestFile, runEveningDigestForAccount, loadFundHistories, fetchLivePremiums } from './eveningDigest.js';
 
 export async function runDetectionRunner(argv = process.argv.slice(2)) {
   const args = Object.fromEntries(argv.filter(arg => arg.startsWith('--')).map(arg => {
@@ -29,7 +29,8 @@ export async function runDetectionRunner(argv = process.argv.slice(2)) {
     const sharedSnapshots = new Map();
     let digest = null;
     if (mode === 'digest') {
-      digest = buildEveningDigest({ todayShanghai: date });
+      const live = await fetchLivePremiums(loadFundHistories().map((f) => f.code), date);
+      digest = buildEveningDigest({ todayShanghai: date, live });
       if (!digest || digest.date !== date) {
         console.log('[detection-runner] digest skip: no fresh data for ' + date + (digest ? ' (latest ' + digest.date + ')' : ''));
         console.log(JSON.stringify(report));

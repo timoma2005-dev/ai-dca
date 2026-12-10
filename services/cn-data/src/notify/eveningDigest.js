@@ -1,5 +1,6 @@
-// 盘后日报：交易日晚间（etf-history 22:30 构建完成后）汇总份额异动、限购变化、溢价排名，
+// 盘后日报（交易日 14:30 发，收盘前还来得及操作）：实时溢价排名、今日限购变化、昨日份额异动，
 // 通过已配置的通知渠道推送给用户，并写入 DIGEST_PATH 供公开 API /api/notify/evening-digest 读取。
+// 当日行由 etf-history 12:30 构建（当日 PCF 限购 + 上一交易日份额）；溢价取 market-collector 实时 IOPV 口径，拿不到才回落净值口径。
 // 默认开启：只有用户在通知页显式关闭（evening-digest-rule.enabled === false）才跳过。
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,26 @@ import { withTransaction } from '../db.js';
 const HISTORY_DIR = process.env.ETF_HISTORY_DIR || '/var/lib/ai-dca-etf-history';
 const DIGEST_PATH = process.env.EVENING_DIGEST_PATH || '/var/lib/ai-dca-cn-data/evening-digest.json';
 const RULE_KEY = 'evening-digest-rule';
+const COLLECTOR_URL = process.env.MARKET_COLLECTOR_URL || 'http://127.0.0.1:18080';
+
+// 实时溢价（market-collector /fund-metrics，IOPV 口径）。只收当日、质量 ok、未停牌的。
+export async function fetchLivePremiums(codes, todayShanghai, { fetchImpl = fetch } = {}) {
+  const list = (codes || []).filter((c) => /^\d{6}$/.test(String(c))).slice(0, 30);
+  if (!list.length) return {};
+  try {
+    const res = await fetchImpl(`${COLLECTOR_URL}/fund-metrics?codes=${list.join(',')}`, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return {};
+    const payload = await res.json();
+    const out = {};
+    for (const item of payload?.items || []) {
+      const prem = Number(item?.premiumPercent);
+      if (item?.premiumPercent == null || !Number.isFinite(prem) || item?.quality?.status !== 'ok' || item?.suspended) continue;
+      if (todayShanghai && !String(item.asOf || '').startsWith(todayShanghai)) continue;
+      out[String(item.code)] = { prem, asOf: String(item.asOf || ''), name: String(item.name || '').slice(0, 40) };
+    }
+    return out;
+  } catch { return {}; }
+}
 
 function readConfig(db, account, key) {
   const row = db.prepare('SELECT payload FROM notify_configs WHERE user_id=? AND config_key=?').get(account.userId, key);
@@ -61,9 +82,10 @@ export function loadFundHistories(historyDir = HISTORY_DIR) {
   return funds;
 }
 
-// 从基金历史构建当日盘后日报。数据口径：
-//   份额/限购用最新一行（当日盘后交易所公布）；溢价用最近一行 prem 非空（QDII 净值 T+1，通常前一日）。
-export function buildEveningDigest({ historyDir = HISTORY_DIR, todayShanghai = '' } = {}) {
+// 从基金历史构建盘后日报。数据口径：
+//   限购用最新一行（当日 PCF）；份额：最新一行是今天（盘中，份额未公布）就用上一行，否则用最新一行；
+//   溢价优先用 live（实时 IOPV），没有再用最近一行 prem 非空（QDII 净值 T+1，通常前一日）。
+export function buildEveningDigest({ historyDir = HISTORY_DIR, todayShanghai = '', live = null } = {}) {
   const funds = loadFundHistories(historyDir);
   if (!funds.length) return null;
   const entries = [];
@@ -73,26 +95,31 @@ export function buildEveningDigest({ historyDir = HISTORY_DIR, todayShanghai = '
     const prev = rows.length > 1 ? rows[rows.length - 2] : null;
     if (!latest?.d) continue;
     const premRow = [...rows].reverse().find((row) => row?.prem != null && Number.isFinite(Number(row.prem))) || null;
-    entries.push({ code: fund.code, name: fund.name, latest, prev, premRow });
+    const shareRow = todayShanghai && latest.d === todayShanghai ? prev : latest;
+    entries.push({ code: fund.code, name: live?.[fund.code]?.name || fund.name, latest, prev, premRow, shareRow, live: live?.[fund.code] || null });
   }
   if (!entries.length) return null;
   const date = entries.map((e) => e.latest.d).sort().pop();
 
-  // 溢价 TOP3（按最近可计算口径）。
-  const premium = entries
-    .filter((e) => e.premRow && Number(e.premRow.prem) > 0)
-    .sort((a, b) => Number(b.premRow.prem) - Number(a.premRow.prem))
-    .slice(0, 3)
-    .map((e) => ({ code: e.code, name: e.name, prem: Number(e.premRow.prem), premDate: e.premRow.d }));
+  // 溢价排名：有实时就按实时（最高 3、最低 3），否则按最近可计算的净值口径取最高 3。
+  const liveEntries = entries.filter((e) => e.live);
+  const premiumLive = liveEntries.length >= 2;
+  const premPool = premiumLive
+    ? liveEntries.map((e) => ({ code: e.code, name: e.name, prem: e.live.prem, premDate: e.live.asOf.slice(0, 10) }))
+    : entries.filter((e) => e.premRow && Number(e.premRow.prem) > 0)
+      .map((e) => ({ code: e.code, name: e.name, prem: Number(e.premRow.prem), premDate: e.premRow.d }));
+  const premium = [...premPool].sort((a, b) => b.prem - a.prem).slice(0, 3);
+  const premiumLow = premiumLive ? [...premPool].sort((a, b) => a.prem - b.prem).slice(0, 3) : [];
+  const premiumAt = premiumLive ? liveEntries.map((e) => e.live.asOf).sort().pop() : '';
 
   // 份额异动：按变动幅度（相对前一日总份额）排序，取前 3。
   const shareMoves = entries
-    .filter((e) => Number(e.latest.dsh))
+    .filter((e) => e.shareRow && Number(e.shareRow.dsh))
     .map((e) => {
-      const dsh = Number(e.latest.dsh);
-      const base = Number(e.latest.sh) - dsh;
+      const dsh = Number(e.shareRow.dsh);
+      const base = Number(e.shareRow.sh) - dsh;
       const pct = base > 0 ? (dsh / base) * 100 : 0;
-      return { code: e.code, name: e.name, dsh, pct, shares: Number(e.latest.sh) || 0 };
+      return { code: e.code, name: e.name, dsh, pct, shares: Number(e.shareRow.sh) || 0, d: e.shareRow.d };
     })
     .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))
     .slice(0, 3);
@@ -120,7 +147,11 @@ export function buildEveningDigest({ historyDir = HISTORY_DIR, todayShanghai = '
     fundCount: entries.length,
     premium,
     premiumDate: premium[0]?.premDate || '',
+    premiumLive,
+    premiumAt,
+    premiumLow,
     shareMoves,
+    shareDate: shareMoves.map((m) => m.d).sort().pop() || '',
     limitChanges,
     suspendedCount: suspended.length,
     suspended: suspended.slice(0, 6)
@@ -150,16 +181,22 @@ export function buildDigestNotification(digest) {
   const lines = [];
   const mdLines = [];
   const topPrem = digest.premium[0];
+  const at = digest.premiumLive ? String(digest.premiumAt || '').slice(11, 16) : '';
   const title = topPrem
-    ? `[盘后日报] ${label} 溢价最高 ${fmtPct(topPrem.prem)}`
-    : `[盘后日报] ${label} 收盘数据更新`;
-  if (digest.premium.length) {
-    lines.push(`溢价 Top：${digest.premium.map((p) => `${p.name} ${fmtPct(p.prem)}`).join('、')}${digest.premiumDate && digest.premiumDate !== digest.date ? `（${dateLabel(digest.premiumDate)}净值口径）` : ''}`);
+    ? `[盘后日报] ${label}${at ? ` ${at}` : ''} 溢价最高 ${fmtPct(topPrem.prem)}`
+    : `[盘后日报] ${label} 数据更新`;
+  const premList = (list) => list.map((p) => `${p.name} ${fmtPct(p.prem)}`).join('、');
+  if (digest.premiumLive) {
+    lines.push(`实时溢价最高：${premList(digest.premium)}；最低：${premList(digest.premiumLow || [])}（${at}）`);
+    mdLines.push(`**实时溢价（${at}）**`, ...digest.premium.map((p) => `- 最高 ${p.name} **${fmtPct(p.prem)}**`), ...(digest.premiumLow || []).map((p) => `- 最低 ${p.name} **${fmtPct(p.prem)}**`));
+  } else if (digest.premium.length) {
+    lines.push(`溢价 Top：${premList(digest.premium)}${digest.premiumDate && digest.premiumDate !== digest.date ? `（${dateLabel(digest.premiumDate)}净值口径）` : ''}`);
     mdLines.push('**溢价 Top**', ...digest.premium.map((p) => `- ${p.name} **${fmtPct(p.prem)}**`));
   }
   if (digest.shareMoves.length) {
-    lines.push(`份额异动：${digest.shareMoves.map((s) => `${s.name} ${fmtShares(s.dsh)}`).join('、')}`);
-    mdLines.push('', '**份额异动**', ...digest.shareMoves.map((s) => `- ${s.name} ${fmtShares(s.dsh)}（${s.pct >= 0 ? '+' : ''}${s.pct.toFixed(1)}%）`));
+    const shareLabel = digest.shareDate && digest.shareDate !== digest.date ? `${dateLabel(digest.shareDate)} 份额异动` : '份额异动';
+    lines.push(`${shareLabel}：${digest.shareMoves.map((s) => `${s.name} ${fmtShares(s.dsh)}`).join('、')}`);
+    mdLines.push('', `**${shareLabel}**`, ...digest.shareMoves.map((s) => `- ${s.name} ${fmtShares(s.dsh)}（${s.pct >= 0 ? '+' : ''}${s.pct.toFixed(1)}%）`));
   }
   if (digest.limitChanges.length) {
     lines.push(`限购变化：${digest.limitChanges.map(describeLimitChange).join('；')}`);
