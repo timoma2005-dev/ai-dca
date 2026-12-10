@@ -146,3 +146,10 @@ test('skipped events are labelled as skipped, not queued or processing', () => {
   assert.match(dialogSource, /status === 'skipped'/);
   assert.match(dialogSource, /已跳过（\$\{skippedDetail\}）/);
 });
+
+test('serverChan3 requires both uid and sendKeyMasked before locking inputs and keeps remove button while disabled', () => {
+  assert.ok(experienceSource.includes("const serverChan3HasCredentials = Boolean(String(notifySetup?.serverChan3?.uid || '').trim() && String(notifySetup?.serverChan3?.sendKeyMasked || '').trim());"));
+  assert.ok(configSource.includes("masked={notifyConfig.serverChan3SendKey ? '' : notifySetup?.serverChan3?.sendKeyMasked}"));
+  assert.ok(!configSource.includes("serverConnected ? <button"));
+  assert.ok(!configSource.includes("barkConfigured ? <button"));
+});

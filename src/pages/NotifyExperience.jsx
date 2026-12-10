@@ -125,7 +125,7 @@ export function NotifyExperience({ embedded = false }) {
   });
   const barkHasCredentials = Boolean(String(notifySetup?.barkDeviceKey || '').trim());
   const barkEnabled = barkHasCredentials && notifySetup?.barkEnabled !== false;
-  const serverChan3HasCredentials = Boolean(String(notifySetup?.serverChan3?.uid || '').trim());
+  const serverChan3HasCredentials = Boolean(String(notifySetup?.serverChan3?.uid || '').trim() && String(notifySetup?.serverChan3?.sendKeyMasked || '').trim());
   const serverChan3Enabled = serverChan3HasCredentials && notifySetup?.serverChan3?.enabled !== false;
   const [isTogglingBark, setIsTogglingBark] = useState(false);
   const [isTogglingServerChan3, setIsTogglingServerChan3] = useState(false);

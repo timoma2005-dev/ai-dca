@@ -311,7 +311,7 @@ export function createNotifySetupFixtures(events, startedAt = Date.now()) {
     const sc = channels.serverChan3;
     base.data.channels = {
       bark: { deviceKey: channels.barkDeviceKey, enabled: Boolean(channels.barkDeviceKey) && channels.barkEnabled, configured: Boolean(channels.barkDeviceKey) },
-      serverChan3: { uid: sc.uid, sendKeyMasked: maskKey(sc.sendKey), configured: Boolean(sc.uid), enabled: Boolean(sc.uid) && sc.enabled !== false },
+      serverChan3: { uid: sc.uid, sendKeyMasked: maskKey(sc.sendKey), configured: Boolean(sc.uid && sc.sendKey), enabled: Boolean(sc.uid && sc.sendKey) && sc.enabled !== false },
       email: {
         maskedAddress: channels.email.verified ? maskEmail(channels.email.address) : '',
         verified: channels.email.verified,
