@@ -131,10 +131,11 @@ export default {
       if (shanghaiMinute >= 9 * 60 && shanghaiMinute <= 11 * 60 + 30) {
         ctx.waitUntil(refreshRadarQuota(env).catch((err) => { console.log('[nasdaq-radar-quota-failed]', JSON.stringify({ message: err instanceof Error ? err.message : String(err) })); }));
       }
+      // 2026-12-10：CF 侧切换监控下线——CN ai-dca-switch-monitor 已接管（supervisor 常驻），
+      // 双跑会让 Bark/邮件用户收双份。雷达 quota 刷新与行情推送保留。
       ctx.waitUntil(Promise.allSettled([
-        runDecoupledSwitchPipeline(env, scheduledMs),
         runMarketDataPush(env)
-      ]).then((results) => { results.forEach((result, index) => { if (result.status === 'rejected') console.log(index === 0 ? '[notify-switch-pipeline-failed]' : '[market-push-failed]', JSON.stringify({ message: result.reason instanceof Error ? result.reason.message : String(result.reason) })); }); }));
+      ]).then((results) => { results.forEach((result) => { if (result.status === 'rejected') console.log('[market-push-failed]', JSON.stringify({ message: result.reason instanceof Error ? result.reason.message : String(result.reason) })); }); }));
       return;
     }
     return notifyWorker.scheduled(controller, env, ctx);
