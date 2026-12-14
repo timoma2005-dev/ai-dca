@@ -18,7 +18,29 @@ function channelsOfTest(targetChannels) {
   return Array.from(new Set(input.map(normalizeTestTarget).filter(Boolean)));
 }
 
-// Ported from workers/notify/src/channels/emailProviders.js: sendViaResend.
+// 多通道邮件发送：resend(免费 100/天) -> brevo(免费 300/天) 自动降级。
+// 移植自 workers/notify/src/channels/emailProviders.js（CF 侧还有 cloudflare 通道，
+// 但 send_email 绑定只在 workers 运行时可用，CN 主机用不了）。
+// 配额感知：某通道返回 429/quota 错误时，当日（UTC，与服务商配额重置口径一致）
+// 在进程内熔断该通道，后续邮件直走下一通道；其他错误（5xx/网络）当封降级但不熔断。
+const emailProviderExhausted = new Set(); // key: `${provider}:${utcDate}`
+
+function utcDateKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isQuotaError(message = '') {
+  return /quota|rate.?limit|too many|429/i.test(String(message));
+}
+
+function markProviderExhausted(provider) {
+  emailProviderExhausted.add(`${provider}:${utcDateKey()}`);
+}
+
+function isProviderExhausted(provider) {
+  return emailProviderExhausted.has(`${provider}:${utcDateKey()}`);
+}
+
 // payload: { fromEmail, to, subject, text, html }
 async function sendViaResend(payload) {
   const token = String(process.env.RESEND_TOKEN || '').trim();
@@ -43,6 +65,53 @@ async function sendViaResend(payload) {
   }
   const data = await resp.json().catch(() => ({}));
   return { messageId: data?.id ? String(data.id) : '', provider: 'resend' };
+}
+
+async function sendViaBrevo(payload) {
+  const apiKey = String(process.env.BREVO_API_KEY || '').trim();
+  if (!apiKey) throw new Error('cn 主机未配置 BREVO_API_KEY');
+  const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': apiKey,
+      Accept: 'application/json',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      sender: { name: payload.fromName || undefined, email: payload.fromEmail },
+      to: [{ email: payload.to }],
+      subject: payload.subject,
+      ...(payload.html ? { htmlContent: payload.html } : {}),
+      textContent: payload.text || payload.subject
+    })
+  });
+  if (!resp.ok) {
+    const body = await resp.text().catch(() => '');
+    throw new Error(`brevo error ${resp.status}: ${body.slice(0, 200)}`);
+  }
+  const data = await resp.json().catch(() => ({}));
+  return { messageId: data?.messageId ? String(data.messageId) : '', provider: 'brevo' };
+}
+
+const EMAIL_PROVIDERS = [
+  { name: 'resend', configured: () => Boolean(String(process.env.RESEND_TOKEN || '').trim()), send: sendViaResend },
+  { name: 'brevo', configured: () => Boolean(String(process.env.BREVO_API_KEY || '').trim()), send: sendViaBrevo }
+];
+
+export async function sendEmailWithFallback(payload) {
+  const failures = [];
+  for (const provider of EMAIL_PROVIDERS) {
+    if (!provider.configured()) continue;
+    if (isProviderExhausted(provider.name)) continue;
+    try {
+      return await provider.send(payload);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failures.push(`${provider.name}: ${message}`);
+      if (isQuotaError(message)) markProviderExhausted(provider.name);
+    }
+  }
+  throw new Error(failures.length ? failures.join(' | ') : '无可用邮件通道');
 }
 
 function normalizeBarkConfig(value = {}) {
@@ -77,17 +146,16 @@ async function deliverTestEmail(notification, settings) {
   if (!config.enabled) {
     return { channel: 'email', status: 'skipped', detail: '邮箱通知已关闭' };
   }
-  const token = String(process.env.RESEND_TOKEN || '').trim();
-  if (!token) {
-    return { channel: 'email', status: 'skipped', detail: 'cn 主机未配置 RESEND_TOKEN' };
+  if (!EMAIL_PROVIDERS.some((p) => p.configured())) {
+    return { channel: 'email', status: 'skipped', detail: 'cn 主机未配置邮件通道（RESEND_TOKEN/BREVO_API_KEY）' };
   }
-  const { messageId } = await sendViaResend({
+  const { messageId, provider } = await sendEmailWithFallback({
     fromEmail: RESEND_FROM,
     to: config.address,
     subject: notification.title,
     text: notification.body
   });
-  return { channel: 'email', status: 'delivered', detail: `via resend ${messageId}` };
+  return { channel: 'email', status: 'delivered', detail: `via ${provider} ${messageId}` };
 }
 
 async function deliverTestChannel(notification, channel, settings) {

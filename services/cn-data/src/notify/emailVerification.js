@@ -11,11 +11,11 @@
 // Node 18+ provides both via node:crypto (webcrypto.subtle) and global
 // crypto.getRandomValues.
 //
-// Email sending: via Resend (same as testDelivery.js sendViaResend).
-// Token from process.env.RESEND_TOKEN (supervisor env on cn host).
+// Email sending: shared provider fallback in cycleDelivery.js (resend -> brevo).
 
 import { webcrypto, getRandomValues} from 'node:crypto';
 import { HttpError } from '../authSession.js';
+import { sendEmailWithFallback } from './cycleDelivery.js';
 
 const subtle = webcrypto.subtle;
 
@@ -167,31 +167,21 @@ message: '当前网络验证码请求过于频繁，请稍后重试。'
 });
 }
 
-// --- email sending via Resend ---
+// --- email sending via shared provider fallback (resend -> brevo) ---
 
 async function sendVerificationEmail(to, code) {
-const token = String(process.env.RESEND_TOKEN || '').trim();
-if (!token) {
-throw new HttpError(500, 'EMAIL_NOT_CONFIGURED', 'cn 主机未配置 RESEND_TOKEN，无法发送验证码邮件。');
-}
 const safeEmail = escapeEmailHtml(to);
-const resp = await fetch('https://api.resend.com/emails', {
-method: 'POST',
-headers: {
-Authorization: `Bearer ${token}`,
-'Content-Type': 'application/json'
-},
-body: JSON.stringify({
-from: RESEND_FROM,
-to: [to],
+try {
+await sendEmailWithFallback({
+fromEmail: RESEND_FROM,
+to,
 subject: `邮箱验证码 ${code}`,
 text: `你正在绑定美股策略助手的邮件提醒。\n\n验证码：${code}\n\n10 分钟内有效。如果没有进行此操作，请忽略此邮件。`,
 html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.7;color:#111827"><h2 style="font-size:18px">邮箱验证</h2><p>你正在为 ${safeEmail} 绑定美股策略助手的邮件提醒。</p><div style="font-size:30px;font-weight:700;letter-spacing:8px;margin:20px 0">${code}</div><p>验证码 10 分钟内有效。如果没有进行此操作，请忽略此邮件。</p></div>`
-})
 });
-if (!resp.ok) {
-const body = await resp.text().catch(() => '');
-throw new HttpError(502, 'EMAIL_SEND_FAILED', `验证码邮件发送失败（resend ${resp.status}）。`);
+} catch (error) {
+const message = error instanceof Error ? error.message : String(error);
+throw new HttpError(502, 'EMAIL_SEND_FAILED', `验证码邮件发送失败（${message.slice(0, 120)}）。`);
 }
 }
 
