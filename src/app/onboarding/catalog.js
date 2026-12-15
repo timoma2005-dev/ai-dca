@@ -3,7 +3,7 @@
 export const GUEST_TASKS = [
   {
     id: 'register',
-    title: '注册账号，常来自动升级 VIP',
+    title: '注册账号，免费使用全部功能',
     description: '溢价拉开时推送换基信号，近 6 周已推送 9,000+ 条',
     cta: '去注册',
     action: 'register'
@@ -44,8 +44,6 @@ export const USER_TASKS = [
     description: '填你现在持有的基金代码，自动生成方案和阈值',
     doneDescription: '已保存切换方案',
     cta: '去设置',
-    badge: 'VIP',
-    badgeTone: 'vip',
     tab: 'fundSwitch',
     flow: 'switch',
     activation: true
@@ -56,8 +54,6 @@ export const USER_TASKS = [
     description: 'Bark / Server酱³ / 邮件选一种，发条测试确认能收到',
     doneDescription: '通知通道已接通',
     cta: '去接通',
-    badge: 'VIP',
-    badgeTone: 'vip',
     tab: 'notify',
     flow: 'notify',
     activation: true

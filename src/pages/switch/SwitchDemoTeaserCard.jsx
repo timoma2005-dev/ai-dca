@@ -95,10 +95,10 @@ export function SwitchDemoTeaserCard({ onUpgrade }) {
           {result.gapToBest > 0 ? (
             <div className="mt-1 text-indigo-700">
               今天的最优组合比你选的还高 <b>{result.gapToBest.toFixed(2)}%</b>。
-              {onUpgrade ? <button type="button" onClick={onUpgrade} className="ml-1 font-semibold underline">升级查看是哪一组</button> : '升级查看是哪一组。'}
+              {onUpgrade ? <button type="button" onClick={onUpgrade} className="ml-1 font-semibold underline">注册查看是哪一组</button> : '注册后查看是哪一组。'}
             </div>
           ) : null}
-          <div className="mt-1 text-[11px] text-slate-400">还可查 {result.remaining} 组 · 升级 VIP 后可保存方案并在触发时推送提醒</div>
+          <div className="mt-1 text-[11px] text-slate-400">还可查 {result.remaining} 组 · 注册后可保存方案并在触发时推送提醒</div>
         </div>
       ) : null}
     </section>

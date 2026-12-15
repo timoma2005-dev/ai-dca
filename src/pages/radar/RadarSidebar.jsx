@@ -196,7 +196,7 @@ export function RadarSidebar({
               >
                 <span className="font-mono text-slate-400 tabular-nums">{item.date}</span>
                 {Number.isFinite(visibleRows) ? (
-                  <span className="min-w-0 flex-1 truncate font-semibold text-slate-400">●●●●●● → ●●●●●● 升级查看</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold text-slate-400">●●●●●● → ●●●●●● 注册查看</span>
                 ) : (
                   <span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{item.pair}</span>
                 )}

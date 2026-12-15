@@ -118,7 +118,7 @@ const resolvePanel = (state, tab, hash = '') => {
 
 test('panel rendering: guard page replaces the panel instead of silently showing holdings', () => {
   assert.equal(resolvePanel('guest', 'holdings'), 'holdings');
-  assert.equal(resolvePanel('guest', 'notify'), 'guard:login:vip');
+  assert.equal(resolvePanel('guest', 'notify'), 'guard:login:user');
   assert.equal(resolvePanel('user', 'adminRadar'), 'guard:forbidden:vip');
   assert.equal(resolvePanel('user', 'adminAuction'), 'guard:forbidden:svip');
   assert.equal(resolvePanel('auctionOnly', 'adminAuction'), 'auction');
@@ -129,8 +129,8 @@ test('panel rendering: guard page replaces the panel instead of silently showing
     assert.equal(resolvePanel(state, 'adminRadar', '#shares'), 'shares', `${state} legacy shares link`);
     assert.equal(resolvePanel(state, 'shares'), 'shares');
   }
-  assert.equal(resolvePanel('guest', 'shares'), 'guard:login:vip');
-  assert.equal(resolvePanel('guest', 'adminRadar', '#shares'), 'guard:login:vip');
+  assert.equal(resolvePanel('guest', 'shares'), 'guard:login:user');
+  assert.equal(resolvePanel('guest', 'adminRadar', '#shares'), 'guard:login:user');
   assert.match(source, /const SharesExperience = lazy\(\(\) => import\('\.\/SharesExperience\.jsx'\)\);/);
   assert.match(source, /case 'shares':\s*return <SharesExperience \/>;/);
 });

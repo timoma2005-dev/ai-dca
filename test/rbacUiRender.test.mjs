@@ -78,26 +78,18 @@ test('mobile bottom nav renders only server-visible menus and marks locked ones'
 test('global search lists menu entries with lock state', () => {
   const menus = [
     { key: 'holdings', label: '持仓总览', locked: false },
-    { key: 'adminRadar', label: '雷达', locked: true, requiredRole: { code: 'vip', name: 'VIP' } },
+    { key: 'adminHongli', label: '红利低波', locked: true, requiredRole: { code: 'superadmin', name: '超级管理员' } },
   ];
   const html = mod.render('GlobalSearch', { open: true, menus, onClose() {}, onSelectTab() {} });
   assert.match(html, /持仓总览/);
-  assert.match(html, /VIP 专享/);
+  assert.match(html, /仅管理员/);
   assert.equal((html.match(/data-locked="true"/g) || []).length, 1);
 });
 
 test('route guard pages: 403 shows the required role, login page shows the login button', () => {
-  const forbidden = mod.render('AccessGuardPage', { status: 'forbidden', requiredRole: { code: 'svip', name: 'SVIP' }, menuLabel: '竞价看板' });
-  assert.match(forbidden, /data-testid="access-guard-paid"/);
-  assert.match(forbidden, /SVIP 专享/);
-  assert.doesNotMatch(forbidden, /403/);
-  const paid = mod.render('AccessGuardPage', { status: 'forbidden', requiredRole: { code: 'vip', name: 'VIP' }, menuLabel: '雷达', username: 'lovexl', onUpgrade() {} });
-  assert.match(paid, /近 30 天活跃满 10 天自动升级/);
-  assert.match(forbidden, /近 30 天活跃满 20 天自动升级 SVIP/);
-  assert.match(paid, /会员说明/);
-  assert.doesNotMatch(paid, /打赏|付款|备注账号/);
   const adminOnly = mod.render('AccessGuardPage', { status: 'forbidden', requiredRole: { code: 'admin', name: '管理员' }, menuLabel: '权限管理' });
   assert.match(adminOnly, /data-testid="access-guard-forbidden"/);
+  assert.doesNotMatch(adminOnly, /VIP|会员/);
   assert.match(adminOnly, /403/);
   assert.match(adminOnly, /仅管理员可访问/);
   assert.doesNotMatch(adminOnly, /打赏/);
@@ -108,39 +100,32 @@ test('route guard pages: 403 shows the required role, login page shows the login
 
 test('route guard demo offer: intro points render one per line, signup note is two lines, demo button reads 体验一下', () => {
   const demo = { remaining: 2, perDay: 3, points: ['实时对比各只纳指 ETF 的溢价差', '设好切出、切回阈值，命中就提醒'] };
-  const login = mod.render('AccessGuardPage', { status: 'login', requiredRole: { code: 'vip', name: 'VIP' }, menuLabel: '换基策略', demo, onDemo() {}, autoPromptLogin: false });
+  const login = mod.render('AccessGuardPage', { status: 'login', requiredRole: { code: 'user', name: '普通用户' }, menuLabel: '换基策略', demo, onDemo() {}, autoPromptLogin: false });
   assert.match(login, /data-testid="access-guard-points"/);
   assert.equal((login.match(/<li /g) || []).length, 2);
-  assert.match(login, /免费注册，常来自动升级 VIP<\/span><span class="block">数据存在账号里，换设备也能接着用/);
+  assert.match(login, /免费注册即可使用全部功能<\/span><span class="block">数据存在账号里，换设备也能接着用/);
   assert.match(login, /体验一下/);
   assert.doesNotMatch(login, /免费体验|分钟/);
   assert.match(login, /今日还可体验 2 次/);
-  const paid = mod.render('AccessGuardPage', { status: 'forbidden', requiredRole: { code: 'vip', name: 'VIP' }, menuLabel: '雷达', demo: { remaining: 0, pitch: '旧的一段介绍' }, onDemo() {}, onUpgrade() {} });
-  assert.equal((paid.match(/<li /g) || []).length, 1); // 兼容旧 pitch 字符串
-  assert.match(paid, /旧的一段介绍/);
-  assert.match(paid, /体验一下/);
-  assert.match(paid, /今日体验次数已用完/);
 });
 
-test('avatar role badge: VIP gold crown, SVIP diamond, admin shield, none for user; role list shows expiry', () => {
-  assert.match(mod.render('RoleBadge', { topRole: { code: 'vip' } }), /data-role-badge="crown"[^>]*|bg-amber-400/);
+test('avatar role badge: supporter diamond, admin shield, none for user; role list shows expiry', () => {
+  assert.equal(mod.render('RoleBadge', { topRole: { code: 'vip' } }), '', 'vip 已停用');
   assert.match(mod.render('RoleBadge', { topRole: { code: 'svip' } }), /data-role-badge="diamond"/);
   assert.match(mod.render('RoleBadge', { topRole: { code: 'admin' } }), /data-role-badge="shield"/);
   assert.equal(mod.render('RoleBadge', { topRole: { code: 'user' } }), '');
-  const list = mod.render('RoleList', { roles: [{ code: 'vip', name: 'VIP', expiresAt: '2026-12-31T15:59:59.000Z' }, { code: 'user', name: '普通用户', expiresAt: null }] });
+  const list = mod.render('RoleList', { roles: [{ code: 'admin', name: '管理员', expiresAt: '2026-12-31T15:59:59.000Z' }, { code: 'user', name: '普通用户', expiresAt: null }] });
   assert.match(list, /2026-12-31 到期/);
   assert.match(list, /长期有效/);
 });
 
 test('avatar ring: tiered gradient ring per role, superadmin four-colour, plain grey for user, chip only on lg', () => {
-  const vip = mod.render('RoleAvatar', { topRole: { code: 'vip', name: 'VIP' }, initial: 'L' });
-  assert.match(vip, /data-role-ring="vip"/);
-  assert.match(vip, /#f59e0b/);
-  assert.doesNotMatch(vip, /data-role-chip/);
+  assert.match(mod.render('RoleAvatar', { topRole: { code: 'vip', name: 'VIP' }, initial: 'L' }), /data-role-ring="none"/, 'vip 已停用');
   const svip = mod.render('RoleAvatar', { topRole: { code: 'svip' }, initial: 'L', size: 'lg', showChip: true });
   assert.match(svip, /animate-spin/);
   assert.match(svip, /motion-reduce:animate-none/);
   assert.match(svip, /data-role-chip="svip"/);
+  assert.match(svip, />支持者</);
   const superadmin = mod.render('RoleAvatar', { topRole: { code: 'superadmin' }, initial: 'L', size: 'lg', showChip: true });
   assert.match(superadmin, /#4285f4 0 25%, #ea4335 0 50%, #fbbc05 0 75%, #34a853 0 100%/);
   assert.match(superadmin, />超管</);

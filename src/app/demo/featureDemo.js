@@ -121,10 +121,10 @@ export function demoLimitOf(tab) {
 }
 
 /** 横幅第二行：按限制方式说明（time 限时、count 部分数据、save 演示数据去留）。 */
-export function demoBannerNote(limit, { guest = false, roleLabel = 'VIP' } = {}) {
+export function demoBannerNote(limit, { guest = true } = {}) {
   const limitInfo = typeof limit === 'string' ? demoLimitOf(limit) : limit;
-  const cta = guest ? '注册' : '升级';
-  if (limitInfo.limit === 'count') return `演示仅展示部分数据，${guest ? '注册' : `升级 ${roleLabel} `}后查看全部`;
+  const cta = guest ? '注册' : '登录';
+  if (limitInfo.limit === 'count') return `演示仅展示部分数据，注册后查看全部`;
   if (limitInfo.limit === 'save') return limitInfo.keeps ? `演示数据，结束演示后删除；${cta}后可保留你新增的内容` : '演示数据，结束演示后删除';
   return limitInfo.keeps ? `演示内容保留 ${Math.round(DEMO_RETAIN_MS / 60000)} 分钟，请尽快${cta}后保留数据` : '模拟数据，到时自动结束演示';
 }

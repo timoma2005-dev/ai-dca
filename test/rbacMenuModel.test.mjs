@@ -35,14 +35,14 @@ const USER_STATE = {
   permVersion: 'v1',
 };
 
-test('guest fallback mirrors the server tiers: free menus (incl. read-only markets) open, VIP menus locked, SVIP/admin menus hidden', () => {
+test('guest fallback mirrors the server tiers: free menus (incl. read-only markets) open, login-only menus locked, admin-group menus hidden', () => {
   const guest = buildGuestFallback();
   const byKey = Object.fromEntries(flattenMenus(guest.menus).map((m) => [m.key, m]));
   for (const key of ['home', 'markets', 'articles', 'holdings', 'dataRepair']) assert.equal(byKey[key].locked, false, key);
   assert.equal(byKey.tradePlans, undefined); // 2026-11-17 交易计划下线
   for (const key of ['shares', 'fundSwitch', 'notify']) {
     assert.equal(byKey[key].locked, true, key);
-    assert.equal(byKey[key].requiredRole.code, 'vip');
+    assert.equal(byKey[key].requiredRole.code, 'user');
   }
   for (const key of ['adminRadar', 'adminAuction', 'adminQuant', 'adminRbac']) assert.equal(byKey[key], undefined);
   assert.equal(guest.loggedIn, false);
@@ -64,14 +64,13 @@ test('route guard: guest → login, insufficient role → forbidden with require
   assert.equal(evaluateTabAccess(USER_STATE, 'strategy').status, 'ok', 'unmanaged legacy tabs are not guarded');
 });
 
-test('logged-in fallback (no server menus yet) keeps user features usable and member features locked', () => {
+test('logged-in fallback (no server menus yet) opens everything except admin features', () => {
   const user = buildUserFallback();
   assert.equal(evaluateTabAccess(user, 'holdings').status, 'ok');
-  const radar = evaluateTabAccess(user, 'adminRadar');
-  assert.equal(radar.status, 'forbidden');
-  assert.equal(radar.requiredRole.code, 'svip');
-  assert.equal(evaluateTabAccess(user, 'markets').status, 'ok');
-  for (const key of ['fundSwitch', 'notify']) assert.equal(evaluateTabAccess(user, key).requiredRole?.code, 'vip', key);
+  for (const key of ['markets', 'shares', 'fundSwitch', 'notify', 'adminRadar', 'adminAuction', 'adminRotator']) assert.equal(evaluateTabAccess(user, key).status, 'ok', key);
+  const hongli = evaluateTabAccess(user, 'adminHongli');
+  assert.equal(hongli.status, 'forbidden');
+  assert.equal(hongli.requiredRole.code, 'superadmin');
   assert.equal(evaluateTabAccess(user, 'adminRbac').status, 'forbidden');
   const admin = buildUserFallback({ isAdmin: true });
   for (const key of ['adminRadar', 'adminAuction', 'adminRbac']) assert.equal(evaluateTabAccess(admin, key).status, 'ok', key);
@@ -87,13 +86,13 @@ test('sidebar split by server group and role badges by top role', () => {
   const { primary, admin } = splitSidebarMenus(USER_STATE.menus);
   assert.deepEqual(primary.map((m) => m.key), ['home', 'holdings', 'notify']);
   assert.deepEqual(admin.map((m) => m.key), ['adminRadar', 'adminAuction']);
-  assert.equal(roleBadgeFor({ code: 'vip' }).kind, 'crown');
-  assert.equal(roleBadgeFor({ code: 'vip' }).tone, 'gold');
+  assert.equal(roleBadgeFor({ code: 'vip' }), null, 'vip 已停用，不再显示角标');
+  assert.equal(roleBadgeFor({ code: 'svip' }).label, '支持者');
   assert.equal(roleBadgeFor({ code: 'svip' }).kind, 'diamond');
   assert.equal(roleBadgeFor({ code: 'admin' }).kind, 'shield');
   assert.equal(roleBadgeFor({ code: 'superadmin' }).kind, 'shield');
   assert.equal(roleBadgeFor({ code: 'user' }), null);
-  assert.equal(roleRingFor({ code: 'vip' }).tier, 'vip');
+  assert.equal(roleRingFor({ code: 'vip' }), null);
   assert.equal(roleRingFor({ code: 'svip' }).tier, 'svip');
   assert.equal(roleRingFor({ code: 'admin' }).tier, 'admin');
   assert.equal(roleRingFor({ code: 'superadmin' }).tier, 'superadmin');
@@ -102,8 +101,6 @@ test('sidebar split by server group and role badges by top role', () => {
   assert.equal(roleRingFor(null), null);
   assert.equal(lockLabelFor({ code: 'user', name: '普通用户' }), '需登录');
   assert.equal(lockLabelFor(null), '需登录');
-  assert.equal(lockLabelFor({ code: 'vip', name: 'VIP' }), 'VIP 专享');
-  assert.equal(lockLabelFor({ code: 'svip', name: 'SVIP' }), 'SVIP 专享');
   assert.equal(lockLabelFor({ code: 'admin', name: '管理员' }), '仅管理员');
   assert.equal(isAdminState({ roles: [{ code: 'superadmin' }] }), true);
   assert.equal(isAdminState(USER_STATE), false);

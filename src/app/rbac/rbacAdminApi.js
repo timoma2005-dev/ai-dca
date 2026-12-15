@@ -46,6 +46,8 @@ export const rbacAdminApi = {
   },
   grantRole: (userId, role, expiresAt) => request('POST', `/users/${enc(userId)}/roles`, { role, expiresAt: expiresAt || null }),
   revokeRole: (userId, role) => request('DELETE', `/users/${enc(userId)}/roles/${enc(role)}`, {}),
+  listTipClaims: (status = 'pending') => request('GET', `/tip-claims?status=${enc(status)}`),
+  resolveTipClaim: (id, action) => request('POST', `/tip-claims/${enc(id)}`, { action }),
   listRoles: () => request('GET', '/roles'),
   createRole: (body) => request('POST', '/roles', body),
   updateRole: (code, body) => request('PATCH', `/roles/${enc(code)}`, body),

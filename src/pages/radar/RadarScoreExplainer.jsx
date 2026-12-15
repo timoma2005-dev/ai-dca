@@ -60,7 +60,7 @@ export function buildExplainerMetrics(data, { buyHidden = false } = {}) {
     previous: prevPair && Number.isFinite(prevPair[2]) ? prevPair[2] : null,
     vs: prevPair ? (samePair ? '上个交易日' : `上个交易日（当时是 ${shortName(prevPair[0])}→${shortName(prevPair[1])}）`) : '',
     reason: [
-      `卖 ${sellName}、${buyHidden ? '买入方升级后可见' : `买 ${buyName}`}，溢价差 ${pair.spread?.toFixed(2)}pp，扣掉点差和佣金 ${pair.costPct?.toFixed(2)}% 后${spreadPhrase}。`,
+      `卖 ${sellName}、${buyHidden ? '买入方注册后可见' : `买 ${buyName}`}，溢价差 ${pair.spread?.toFixed(2)}pp，扣掉点差和佣金 ${pair.costPct?.toFixed(2)}% 后${spreadPhrase}。`,
       reasons.length ? `${reasons.join('；')}。` : '',
     ].join(''),
     drivers: [
@@ -70,7 +70,7 @@ export function buildExplainerMetrics(data, { buyHidden = false } = {}) {
         ? { name: '买入吸引力', note: `${buyName} 买入分 ${pair.buyScore} × ${w.buy}%`, amount: (pair.buyScore * w.buy) / 100, phrase: buyHidden ? undefined : `买 ${buyName}` }
         : {
             name: '买入吸引力',
-            note: `买入方明细升级后可见 · × ${w.buy}%`,
+            note: `买入方明细注册后可见 · × ${w.buy}%`,
             amount: Math.max(0, pair.score - ((pair.spreadScore ?? 0) * w.spread) / 100 - (pair.sellScore * w.sell) / 100),
           },
     ],

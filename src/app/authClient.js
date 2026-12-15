@@ -11,7 +11,6 @@ import { fetchAccountManifest, fetchLegacyMigrationStatus, isLegacyMigrationSett
 import { apiUrl, apiUrlDirect, fetchWithFallback } from './apiBase.js';
 import { applyRbacPayload } from './rbac/rbacStore.js';
 import { markLoginSyncPending } from './loginSyncGate.js';
-import { clearPendingInvite, normalizeInviteCode, pendingInviteCode } from './inviteCode.js';
 
 export {
   CLOUD_SYNC_SESSION_EVENT,
@@ -215,32 +214,29 @@ function schedulePostAuthSync(session, action, securityPassword) {
     });
 }
 
-export async function registerCloudAccount({ username, password, inviteCode = '', email = '', emailCode = '' }) {
+export async function registerCloudAccount({ username, password, email = '', emailCode = '' }) {
   const normalized = String(username || '').trim().toLowerCase();
   if (normalized.length < 3) throw new Error('用户名至少 3 位');
   if (String(password || '').length < 8) throw new Error('登录密码至少 8 位');
   if (!String(email || '').trim()) throw new Error('请填写邮箱');
   if (!/^\d{6}$/.test(String(emailCode || '').trim())) throw new Error('请输入 6 位邮箱验证码');
-  const usedInviteCode = normalizeInviteCode(inviteCode) || pendingInviteCode() || '';
   const data = await requestSync('/auth/register', {
     method: 'POST',
     body: JSON.stringify({
       username: normalized,
       passwordHash: await passwordHash(normalized, password),
-      inviteCode: usedInviteCode || undefined,
       email: String(email || '').trim(),
       emailCode: String(emailCode || '').trim()
     })
   });
   assertAuthSessionShape(data, '注册');
   const session = saveCloudSession(data);
-  clearPendingInvite();
   // 登录/注册响应自带菜单与角色（permVersion），直接写入菜单缓存。
   applyRbacPayload(data, { session });
   // 认证已成功：迁移检查与首次同步走后台单一协调入口，不阻塞注册结果。
   schedulePostAuthSync(session || loadCloudSession(), 'register', password);
   const conversionPrompt = consumeAcceptedConversionPrompt();
-  trackAnalyticsEvent('user_register', { username: normalized, invite: Boolean(usedInviteCode), trigger: conversionPrompt?.trigger || '' });
+  trackAnalyticsEvent('user_register', { username: normalized, trigger: conversionPrompt?.trigger || '' });
   if (conversionPrompt?.trigger) {
     trackFeatureEvent('conversion', 'register_success', {
       trigger: conversionPrompt.trigger,
@@ -319,7 +315,6 @@ export async function uploadLatestCloudBackup(_payload, session = loadCloudSessi
   throw error;
 }
 
-/** 邀请码与邀请进度（需登录）。 */
 export async function sendAccountEmailCode({ email = '', purpose = 'register' } = {}, session = loadCloudSession()) {
   return requestSync('/auth/email/send-code', {
     method: 'POST',
@@ -341,13 +336,17 @@ export async function fetchAccountEmail(session = loadCloudSession()) {
   return requestSync('/auth/email', { method: 'GET', token: session.accessToken });
 }
 
-export async function checkInviteCode(code = '') {
-  const normalized = normalizeInviteCode(code);
-  if (!normalized) return { valid: false };
-  return requestSync(`/auth/invite/check?code=${encodeURIComponent(normalized)}`, { method: 'GET' });
+/** 打赏后申请支持者徽章（需登录）：GET 查自己的徽章 / 申请状态，POST 提交付款昵称。 */
+export async function fetchTipClaim(session = loadCloudSession()) {
+  if (!session?.accessToken) return null;
+  return requestSync('/auth/tip-claim', { method: 'GET', token: session.accessToken });
 }
 
-export async function fetchInviteSummary(session = loadCloudSession()) {
-  if (!session?.accessToken) return null;
-  return requestSync('/auth/invite', { method: 'GET', token: session.accessToken });
+export async function submitTipClaim({ payerName = '', note = '' } = {}, session = loadCloudSession()) {
+  if (!session?.accessToken) throw new Error('请先登录账户');
+  return requestSync('/auth/tip-claim', {
+    method: 'POST',
+    token: session.accessToken,
+    body: JSON.stringify({ payerName: String(payerName || '').trim(), note: String(note || '').trim() })
+  });
 }

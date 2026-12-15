@@ -171,7 +171,7 @@ export function buildRadarTeaserSnapshot(teaser) {
   const hidden = Math.max(1, Number(teaser.hiddenCount) || 0);
   const fillers = Array.from({ length: hidden }, (_, i) => ({
     code: `demo-hidden-${i + 1}`,
-    name: '升级查看',
+    name: '注册查看',
     premium: i === hidden - 1 ? buyPremium : +(floor - ((floor - buyPremium) * (i + 1)) / hidden).toFixed(2),
   }));
   const buy = fillers[fillers.length - 1];
@@ -200,7 +200,7 @@ export function buildRadarTeaserSnapshot(teaser) {
       percentile: teaser.bestPair.percentile ?? fallback.bestPair.percentile,
       historyDays: teaser.bestPair.historyDays ?? fallback.bestPair.historyDays,
     },
-    recentOpportunities: (teaser.recent || []).map((r) => ({ date: r.date, pair: '升级查看', spread: Number(r.spread) })),
+    recentOpportunities: (teaser.recent || []).map((r) => ({ date: r.date, pair: '注册查看', spread: Number(r.spread) })),
     demo: true,
     teaser: true,
   };

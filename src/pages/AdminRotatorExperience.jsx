@@ -11,7 +11,7 @@ import WeeklyReversal from './rotator/WeeklyReversal.jsx';
 import { useFold } from './rotator/Fold.jsx';
 import { ROTATOR_POOLS, authHeaders, loadPool, rotatorPath, savePool } from './rotator/rotatorApi.js';
 
-// 日内轮动看板（adminRotator，VIP 及以上，2026-12-07 自 SVIP 下放）：cn 上腾讯行情源的 ratio_rotator 影子实例。
+// 日内轮动看板（adminRotator，2026-12-15 起登录即可）：cn 上腾讯行情源的 ratio_rotator 影子实例。
 // 读：GET /api/rotator/status（每 5 秒）、GET /api/rotator/series（换车收益曲线的当日价格）；写：POST /api/rotator/holding 设置当前账户的持仓，
 // POST /api/rotator/settings 设置当前账户的入场阈值 bps（默认 30；进程账户保存后下个交易日启动时生效）。
 // status.close：全池偏离快照（14:56 预估，15:01 按收盘价定）按当前账户持仓算出的收盘调仓建议（阈值 15bps，只提示）。
@@ -26,7 +26,7 @@ async function getStatus(signal, pool) {
     method: 'GET', headers: authHeaders(), credentials: 'same-origin', redirect: 'manual', signal, cache: 'no-store'
   });
   if (res.status === 401) throw Error('未登录');
-  if (res.status === 403) throw Error('需要 SVIP');
+  if (res.status === 403) throw Error('请先登录');
   if (!res.ok) throw Error(`读取失败（HTTP ${res.status}）`);
   return res.json();
 }

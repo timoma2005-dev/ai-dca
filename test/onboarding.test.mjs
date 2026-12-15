@@ -152,21 +152,6 @@ test('computeHintPosition：默认在下方；下方被底部导航挡住时放�
   assert.ok(edge.arrowLeft <= edge.width - 30);
 });
 
-test('VIP 到期提醒：到期前 7 天内提醒，永久或更高角色覆盖时不提醒', async () => {
-  const { vipExpiryNotice, formatExpiryDate } = await import('../src/app/onboarding/vipExpiry.js');
-  const now = Date.parse('2027-01-20T00:00:00Z');
-  const vip = { code: 'vip', name: 'VIP', expiresAt: '2027-01-24T15:59:59Z' };
-  const notice = vipExpiryNotice([{ code: 'user', expiresAt: null }, vip], now);
-  assert.equal(notice.code, 'vip');
-  assert.equal(notice.daysLeft, 5);
-  assert.equal(formatExpiryDate(vip.expiresAt), '1月24日');
-  assert.equal(vipExpiryNotice([vip], Date.parse('2027-01-10T00:00:00Z')), null, '超过 7 天不提醒');
-  assert.equal(vipExpiryNotice([vip], Date.parse('2027-01-25T00:00:00Z')), null, '已过期不提醒');
-  assert.equal(vipExpiryNotice([vip, { code: 'svip', expiresAt: null }], now), null);
-  assert.equal(vipExpiryNotice([vip, { code: 'vip', expiresAt: '2027-04-24T15:59:59Z' }], now), null);
-  assert.equal(vipExpiryNotice([{ code: 'user', expiresAt: null }], now), null);
-});
-
 test('游客「先看看」直接进演示并跑演示专用引导：新建方案 → 填阈值 → 保存', () => {
   const guest = buildOnboardingTasks({ loggedIn: false });
   const demoTask = guest.items.find((item) => item.id === 'demo');
@@ -282,14 +267,14 @@ test('全部完成收起时飞向个人中心；入口完成后保留「再看�
 test('新手引导：点击时按最新权限再判断；落到权限页记 locked，不空等记 target_missing', () => {
   const slot = read('src/components/onboarding/GettingStartedSlot.jsx');
   assert.match(slot, /const access = task\.tab && accessOf \? accessOf\(task\.tab\) : null;/);
-  assert.match(slot, /if \(access\.status === 'login'\) onRegister\?\.\(\); else onUpgrade\?\.\(\);/);
-  assert.match(slot, /\[accessOf, onRegister, onUpgrade\]/);
+  assert.match(slot, /if \(access\.status === 'login'\) onRegister\?\.\(\);/);
+  assert.match(slot, /\[accessOf, onRegister\]/);
   const host = read('src/components/onboarding/StepHintHost.jsx');
   assert.match(host, /const DEFAULT_WAIT_MS = 15000;/);
   assert.match(host, /findAccessGuard\(\)\) \{\n\s+trackFeatureEvent\('onboarding', 'target_locked'/);
   assert.match(host, /end\('locked'\);/);
   const guard = read('src/components/rbac/access-guard-page.jsx');
-  for (const id of ['access-guard-login', 'access-guard-paid', 'access-guard-forbidden']) {
+  for (const id of ['access-guard-login', 'access-guard-forbidden']) {
     assert.match(guard, new RegExp(id));
     assert.match(host, new RegExp(id));
   }

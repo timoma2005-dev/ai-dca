@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Info, LogIn, PlayCircle } from 'lucide-react';
+import { LogIn, PlayCircle } from 'lucide-react';
 import { DEMO_READONLY_MESSAGE, DEMO_RETAIN_MS, demoBannerNote, demoLimitOf, installFeatureDemo, loadDemoModule } from '../../app/demo/featureDemo.js';
 import { showToast } from '../../app/toast.js';
 import { DEMO_ACTIVE_FLAG } from '../../app/demo/demoMode.js';
@@ -20,7 +20,7 @@ function formatClock(totalSec) {
  * 内容区自带 Suspense：lazy 页面首次挂起时不会让外层 Suspense 隐藏本组件（隐藏会触发 layout effect 清理、卸载沙箱）；
  * 渲染 children 前同时要求 ready 且全局沙箱 flag 仍是本 tab，沙箱被卸载后绝不在无 mock 的环境里渲染页面。
  */
-export function FeatureDemo({ tab, label = '', roleLabel = 'VIP', guest = false, onUpgrade, children }) {
+export function FeatureDemo({ tab, label = '', roleLabel = '', guest = false, onUpgrade, children }) {
   const limitInfo = demoLimitOf(tab);
   const envRef = useRef(null);
   const [ready, setReady] = useState(false);
@@ -82,9 +82,9 @@ export function FeatureDemo({ tab, label = '', roleLabel = 'VIP', guest = false,
   }
 
   const live = ready && typeof window !== 'undefined' && window[DEMO_ACTIVE_FLAG] === tab;
-  const ctaShort = guest ? '注册' : '说明';
-  const ctaLong = guest ? '免费注册' : '会员说明';
-  const CtaIcon = guest ? LogIn : Info;
+  const ctaShort = '注册';
+  const ctaLong = '免费注册';
+  const CtaIcon = LogIn;
   const status = limitInfo.timed ? `剩余 ${formatClock(left)}` : limitInfo.limit === 'count' ? '部分数据' : '不限时';
 
   return (
@@ -117,11 +117,9 @@ export function FeatureDemo({ tab, label = '', roleLabel = 'VIP', guest = false,
             <div className="w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-xl">
               <h3 className="text-base font-bold text-slate-900">演示结束</h3>
               <p className="mt-2 text-sm leading-6 text-slate-500 [text-wrap:balance]">
-                {guest
-                  ? '免费注册保存你的配置，常来自动升级 VIP。'
-                  : `${label ? `「${label}」` : '这个功能'}为 ${roleLabel} 功能，${roleLabel} 按注册天数和近 30 天活跃天数自动获得。`}
+                免费注册保存你的配置，全部功能都可以用。
               </p>
-              {limitInfo.keeps ? <p className="mt-1 text-xs leading-5 text-amber-700 [text-wrap:balance]">演示内容保留 {RETAIN_MINUTES} 分钟，{guest ? '注册' : '升级'}后自动带入你的账号。</p> : null}
+              {limitInfo.keeps ? <p className="mt-1 text-xs leading-5 text-amber-700 [text-wrap:balance]">演示内容保留 {RETAIN_MINUTES} 分钟，注册后自动带入你的账号。</p> : null}
               {onUpgrade ? (
                 <button type="button" className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-600" onClick={() => onUpgrade()}>
                   <CtaIcon className="h-4 w-4" aria-hidden="true" />

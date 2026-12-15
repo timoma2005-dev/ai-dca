@@ -39,7 +39,7 @@ export function findOnboardingTarget(target, root = typeof document !== 'undefin
 /** 目标 tab 落在登录 / 会员权限页（AccessGuardPage）时，页面上不会有引导目标。 */
 export function findAccessGuard(root = typeof document !== 'undefined' ? document : null) {
   if (!root) return null;
-  const nodes = root.querySelectorAll('[data-testid="access-guard-login"],[data-testid="access-guard-paid"],[data-testid="access-guard-forbidden"]');
+  const nodes = root.querySelectorAll('[data-testid="access-guard-login"],[data-testid="access-guard-forbidden"]');
   for (const node of nodes) {
     if (isVisible(node)) return node;
   }

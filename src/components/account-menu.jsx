@@ -12,12 +12,10 @@ import { cx, inputClass, primaryButtonClass } from './experience-ui.jsx';
 import { PrivacyNotice } from './PrivacyNotice.jsx';
 import { GettingStartedEntry } from './onboarding/GettingStartedSlot.jsx';
 import { LoginSyncPendingEntry } from './login-sync-pending-entry.jsx';
-import { MembershipProgress } from './membership/MembershipProgress.jsx';
-import { InvitePanel } from './membership/InvitePanel.jsx';
+import { SupportCard } from './support/SupportCard.jsx';
 import { AccountEmailCard } from './membership/AccountEmailCard.jsx';
 import { EmailCodeFields } from './membership/EmailCodeFields.jsx';
 import { adoptAccountEmailForNotify } from '../app/notifySync.js';
-import { pendingInviteCode } from '../app/inviteCode.js';
 import { evaluateTabAccess } from '../app/rbac/menuModel.js';
 import { authFieldAttrs, missingAuthField, resolveAuthFormHint } from '../app/authFormState.js';
 
@@ -69,7 +67,7 @@ export function AccountMenu({ initialOpen = false, open: controlledOpen, onClose
   const rbac = useRbac();
   // 认证错误只在未登录对话框内展示。
   const [authError, setAuthError] = useState('');
-  const [form, setForm] = useState(() => ({ username: '', password: '', rememberDevice: true, inviteCode: pendingInviteCode(), email: '', emailCode: '' }));
+  const [form, setForm] = useState(() => ({ username: '', password: '', rememberDevice: true, email: '', emailCode: '' }));
   const [busy, setBusy] = useState('');
   const [formTouch, setFormTouch] = useState({ touched: false, submitted: false });
   const [open, setOpen] = useState(initialOpen || Boolean(initialAuthIntent));
@@ -263,14 +261,9 @@ export function AccountMenu({ initialOpen = false, open: controlledOpen, onClose
             </div>
           ) : null}
           {!rbac.isAdmin ? (
-            <MembershipProgress
-              membership={rbac.membership}
-              effectiveTier={['svip', 'vip'].includes(rbac.topRole?.code) ? rbac.topRole.code : ''}
-              onOpened={closeMenu}
-            />
+            <SupportCard supporter={rbac.roles.some((role) => role.code === 'svip')} onOpened={closeMenu} />
           ) : null}
           <AccountEmailCard session={session} />
-          <InvitePanel session={session} />
           <LoginSyncPendingEntry onOpened={closeMenu} />
           <GettingStartedEntry loggedIn accessOf={(tab) => evaluateTabAccess(rbac, tab)} onOpened={closeMenu} />
           <button
@@ -385,12 +378,6 @@ export function AccountMenu({ initialOpen = false, open: controlledOpen, onClose
                   </div>
                   {authMode === 'register' ? (
                     <EmailCodeFields idPrefix="account-register" email={form.email} code={form.emailCode} onEmailChange={(value) => updateField('email', value)} onCodeChange={(value) => updateField('emailCode', value)} />
-                  ) : null}
-                  {authMode === 'register' ? (
-                    <div className="space-y-1.5">
-                      <label htmlFor="account-invite-code" className="block text-xs font-semibold text-slate-600">邀请码（选填）</label>
-                      <input id="account-invite-code" className={inputClass} type="text" value={form.inviteCode} onChange={(event) => updateField('inviteCode', event.target.value)} spellCheck="false" autoCapitalize="characters" maxLength={12} placeholder="好友给的 6 位邀请码" />
-                    </div>
                   ) : null}
                   <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
                     <input type="checkbox" checked={form.rememberDevice} onChange={(event) => updateField('rememberDevice', event.target.checked)} />

@@ -187,7 +187,7 @@ export function RbacMatrixPanel({ roles = [], permissions = [], menus = [], canG
   return (
     <Panel
       title="权限矩阵"
-      description="继承链 游客 → 普通用户 → VIP → SVIP → 管理员 → 超级管理员；子角色自动拥有父角色的权限。管理员相关列只有超级管理员可改。"
+      description="继承链 游客 → 普通用户 → 支持者（徽章）→ 管理员 → 超级管理员；子角色自动拥有父角色的权限。管理员相关列只有超级管理员可改。"
       actions={<button type="button" className={subtleButtonClass} onClick={() => setEditing('new')}><Plus className="h-4 w-4" aria-hidden="true" />新建角色</button>}
     >
       <Legend />

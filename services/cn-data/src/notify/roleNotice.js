@@ -1,63 +1,50 @@
-// 角色开通站内信：auth 服务授予 VIP / SVIP 后调用 POST /internal/role-notice（仅本机回环，nginx 不转发 /internal）。
+// 支持者徽章站内信：auth 服务发放支持者徽章（角色代码仍是 svip）后调用 POST /internal/role-notice（仅本机回环，nginx 不转发 /internal）。
 // 已配置 Bark / Server酱 / 邮箱的用户同时推送；未配置的只写入事件，出现在网站右上角「通知记录」里。
+// kind = 'open-all'：2026-12-15 全部功能开放时发给原手动 SVIP 的一次性说明（services/auth/scripts/role-notice-broadcast.mjs）。
 import { deliverNotification } from './testDelivery.js';
 
 export const ROLE_NOTICE_PATH = '/internal/role-notice';
 const SITE = 'https://cn.freebacktrack.tech/home.html';
-const ROLE_LABEL = { vip: 'VIP', svip: 'SVIP' };
-const VIP_FEATURES = [
-  '行情中心：纳指 / 标普 QDII 实时溢价与偏离',
-  '基金切换：高溢价换低溢价的切换提醒',
-  '份额新增：每日场内份额与申购额度变化',
-  '通知管理：Server酱（微信）/ Bark / 邮件提醒'
-];
-const SVIP_FEATURES = [
-  '竞价看板：9:30 竞价、盘中轮动与隔夜轮动',
-  '雷达：纳指雷达评分与纸面记录',
-  '份额历史：份额 / 额度 / 溢价历史'
-];
+const SUPPORTER_ROLE = 'svip';
 
 function text(value = '', max = 200) { return String(value ?? '').trim().slice(0, max); }
 
-export function formatExpiry(expiresAt = '') {
-  const ms = Date.parse(String(expiresAt || ''));
-  if (!Number.isFinite(ms)) return '长期有效';
-  const d = new Date(ms + 8 * 3600 * 1000);
-  return `有效期至 ${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
-}
-
-export function buildRoleNotice({ userId = '', username = '', role = '', expiresAt = null, noticeId = '' } = {}) {
+export function buildRoleNotice({ userId = '', username = '', role = '', kind = '', noticeId = '' } = {}) {
   const code = text(role, 16).toLowerCase();
-  const label = ROLE_LABEL[code];
-  if (!label || !text(userId, 96)) return null;
-  const svip = code === 'svip';
-  const features = svip ? [...SVIP_FEATURES, ...VIP_FEATURES] : VIP_FEATURES;
-  const url = `${SITE}?tab=${svip ? 'adminAuction' : 'notify'}`;
-  const expiry = formatExpiry(expiresAt);
+  if (code !== SUPPORTER_ROLE || !text(userId, 96)) return null;
+  const openAll = text(kind, 16) === 'open-all';
   const who = text(username, 48);
-  const lines = [
-    `${who ? `${who}，` : ''}你的账号已开通 ${label}，${expiry}。`,
-    '',
-    '现在可以使用：',
-    ...features.map((f) => `· ${f}`),
-    '',
-    svip ? '建议先打开「竞价看板」，再到「通知管理」配置提醒渠道。' : '建议先到「通知管理」配置一个提醒渠道，溢价到低位时第一时间提醒你。',
-    url
-  ];
-  const suffix = text(noticeId, 64) || text(expiresAt, 40) || 'permanent';
+  const hello = who ? `${who}，` : '';
+  const lines = openAll
+    ? [
+      `${hello}从今天起，全部功能对所有登录用户开放，不再有 VIP / SVIP 和活跃天数要求。`,
+      '',
+      '你之前的 SVIP 已换成永久的「支持者」徽章，显示在头像和昵称旁。功能和以前一样，都能用。',
+      '',
+      '谢谢你在早期的支持。',
+      SITE
+    ]
+    : [
+      `${hello}已核对到你的打赏，「支持者」徽章已点亮，永久有效，显示在头像和昵称旁。`,
+      '',
+      '谢谢你的支持，这些会用在服务器和数据开销上。',
+      SITE
+    ];
+  const title = openAll ? '全部功能已开放，你的 SVIP 升级为「支持者」徽章' : '💎 支持者徽章已点亮';
+  const suffix = text(noticeId, 64) || (openAll ? 'open-all' : 'granted');
   return {
     eventId: `role-notice-${code}-${text(userId, 96)}-${suffix}`.replace(/[^a-zA-Z0-9:_.-]+/g, '-'),
     eventType: 'account-notice',
     ruleId: `role-notice-${code}`,
-    title: `🎉 ${label} 已开通`,
-    summary: `${label} 已开通，${expiry}`,
+    title,
+    summary: openAll ? '全部功能已开放，SVIP 换成永久支持者徽章' : '支持者徽章已点亮，永久有效',
     body: lines.join('\n'),
     body_md: lines.map((l) => (l ? `${l}  ` : '')).join('\n'),
     symbol: '',
     strategyName: '账号消息',
-    triggerCondition: `${label} 开通`,
-    detailUrl: url,
-    url
+    triggerCondition: openAll ? '全部功能开放' : '支持者徽章',
+    detailUrl: SITE,
+    url: SITE
   };
 }
 
@@ -70,7 +57,7 @@ function isLoopback(req) {
 export async function handleRoleNoticeRoute(db, req, body = {}) {
   if (!isLoopback(req)) return { status: 404, body: { message: 'Not found' } };
   const notification = buildRoleNotice(body);
-  if (!notification) return { status: 400, body: { message: 'role must be vip/svip and userId required' } };
+  if (!notification) return { status: 400, body: { message: 'role must be svip and userId required' } };
   const userId = text(body.userId, 96);
   const account = { userId, username: text(body.username, 48), clientId: `account:${userId}` };
   const exists = db.prepare(`SELECT 1 FROM notify_user_records WHERE owner_user_id = ? AND record_type = 'event' AND record_id = ?`)

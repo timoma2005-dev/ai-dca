@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { Check, Info, Lock, LogIn, PlayCircle, ShieldAlert, Sparkles } from 'lucide-react';
-import { isPaidRole, requiredRoleLabel } from '../../app/rbac/menuModel.js';
+import { Check, Lock, LogIn, PlayCircle, ShieldAlert } from 'lucide-react';
+import { requiredRoleLabel } from '../../app/rbac/menuModel.js';
 import { demoQuotaText } from '../../app/demo/demoQuotaText.js';
 
 /** 功能介绍要点：points 数组每条一行；兼容旧的 pitch 字符串。 */
@@ -22,10 +22,9 @@ function DemoPoints({ demo, tone }) {
 /**
  * 路由守卫页：
  * - status=login：游客访问需要登录的页面，展示登录入口（首次渲染自动弹一次登录框）；
- * - status=forbidden + VIP/SVIP：会员功能，VIP / SVIP 按注册天数 + 近 30 天活跃天数自动升降级（onUpgrade 打开会员体系说明）；
- * - status=forbidden + 管理员：仅管理员可访问。
+ * - status=forbidden：仅管理员可访问（2026-12-15 起其余功能登录即可用）。
  */
-export function AccessGuardPage({ status, requiredRole, menuLabel = '', username = '', onLogin, onUpgrade, onBack, demo = null, onDemo, autoPromptLogin = true }) {
+export function AccessGuardPage({ status, requiredRole, menuLabel = '', username = '', onLogin, onBack, demo = null, onDemo, autoPromptLogin = true }) {
   const promptedRef = useRef(false);
   useEffect(() => {
     if (status !== 'login' || !autoPromptLogin || promptedRef.current) return;
@@ -35,17 +34,16 @@ export function AccessGuardPage({ status, requiredRole, menuLabel = '', username
 
   const roleLabel = requiredRoleLabel(requiredRole);
   const isLogin = status === 'login';
-  const isPaid = !isLogin && isPaidRole(requiredRole);
-  const Icon = isLogin ? Lock : isPaid ? Sparkles : ShieldAlert;
+  const Icon = isLogin ? Lock : ShieldAlert;
   const target = menuLabel ? `「${menuLabel}」` : '此功能';
 
   return (
     <section
       className="mx-auto flex min-h-[50vh] max-w-lg flex-col items-center justify-center px-6 py-12 text-center"
       role="alert"
-      data-testid={isLogin ? 'access-guard-login' : isPaid ? 'access-guard-paid' : 'access-guard-forbidden'}
+      data-testid={isLogin ? 'access-guard-login' : 'access-guard-forbidden'}
     >
-      <span className={`inline-flex h-14 w-14 items-center justify-center rounded-2xl ${isLogin ? 'bg-indigo-50 text-indigo-600' : isPaid ? 'bg-amber-50 text-amber-500' : 'bg-slate-100 text-slate-500'}`}>
+      <span className={`inline-flex h-14 w-14 items-center justify-center rounded-2xl ${isLogin ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-500'}`}>
         <Icon className="h-7 w-7" aria-hidden="true" />
       </span>
       {isLogin ? (
@@ -53,7 +51,7 @@ export function AccessGuardPage({ status, requiredRole, menuLabel = '', username
           <h2 className="mt-4 text-lg font-bold text-slate-900">登录后即可使用{target}</h2>
           <DemoPoints demo={demo} tone="text-indigo-500" />
           <p className="mt-4 text-sm leading-6 text-slate-500" data-testid="access-guard-signup-note">
-            <span className="block font-semibold text-indigo-600">{demo ? '免费注册，常来自动升级 VIP' : '免费注册即可使用'}</span>
+            <span className="block font-semibold text-indigo-600">免费注册即可使用全部功能</span>
             <span className="block">数据存在账号里，换设备也能接着用</span>
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
@@ -79,44 +77,7 @@ export function AccessGuardPage({ status, requiredRole, menuLabel = '', username
             </button>
           </div>
           {demo && !demo.unlimited ? <p className="mt-3 text-xs text-slate-400" data-testid="access-guard-quota">{demoQuotaText(demo)}</p> : null}
-          {demo?.retainedUntil ? <p className="mt-1 text-xs font-medium text-amber-700" data-testid="access-guard-retained">演示内容保留至 {new Date(demo.retainedUntil).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })}，注册 后自动带入账号</p> : null}
-        </>
-      ) : isPaid ? (
-        <>
-          <div className="mt-4 inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700">{roleLabel} 专享</div>
-          <h2 className="mt-2 text-lg font-bold text-slate-900">{menuLabel || '此功能'}为 {roleLabel} 会员功能</h2>
-          <DemoPoints demo={demo} tone="text-amber-500" />
-          <p className="mt-2 max-w-xs text-sm leading-6 text-slate-500 [text-wrap:balance]">
-            {requiredRole?.code === 'svip' ? '注册满 30 天、近 30 天活跃满 20 天自动升级 SVIP，不提供付费开通。' : `注册满 30 天、近 30 天活跃满 10 天自动升级 ${roleLabel}，不提供付费开通。`}
-          </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-            {demo && onDemo ? (
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-2.5 text-sm font-bold text-amber-700 shadow-sm hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => onDemo()}
-                disabled={demo.remaining <= 0}
-                data-testid="access-guard-demo"
-              >
-                <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                体验一下
-              </button>
-            ) : null}
-            {onUpgrade ? (
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-amber-600"
-                onClick={() => onUpgrade()}
-              >
-                <Info className="h-4 w-4" aria-hidden="true" />
-                会员说明
-              </button>
-            ) : null}
-          </div>
-          <p className="mt-3 text-xs text-slate-400">
-            {demo && !demo.unlimited ? `${demoQuotaText(demo)} · ` : ''}达标后刷新页面即可使用
-          </p>
-          {demo?.retainedUntil ? <p className="mt-1 text-xs font-medium text-amber-700" data-testid="access-guard-retained">演示内容保留至 {new Date(demo.retainedUntil).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })}，获授权后自动带入账号</p> : null}
+          {demo?.retainedUntil ? <p className="mt-1 text-xs font-medium text-amber-700" data-testid="access-guard-retained">演示内容保留至 {new Date(demo.retainedUntil).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })}，注册后自动带入账号</p> : null}
         </>
       ) : (
         <>

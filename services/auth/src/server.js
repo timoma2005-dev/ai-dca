@@ -2,8 +2,8 @@ import { openDb, closeDb } from './db.js';
 import { registerUser, loginUser, sha256Hex, SESSION_TTL_SECONDS } from './auth.js';
 import { outboxStats } from './outbox.js';
 import { notifyRoleGranted } from './roleNotice.js';
-import { ensureMembershipSchema, membershipSummary, recomputeAll, recordActivity } from './membership.js';
-import { ensureReferralSchema, inviteCodeInfo, recordSignup, referralSummary, settleReferrals } from './referral.js';
+import { ensureMembershipSchema, recordActivity } from './membership.js';
+import { listTipClaims, myTipClaim, resolveTipClaim, submitTipClaim } from './tipClaims.js';
 import {
   EmailCodeError,
   checkEmailCode,
@@ -122,6 +122,12 @@ const ADMIN_ROUTES = [
     return granted;
   }],
   ['DELETE', /^\/users\/([^/]+)\/roles\/([^/]+)$/, (db, a, m) => revokeUserRole(db, a, { userId: m[1], role: m[2] })],
+  ['GET', /^\/tip-claims$/, (db, _a, _m, _b, url) => listTipClaims(db, { status: url.searchParams.get('status') ?? 'pending', limit: url.searchParams.get('limit') })],
+  ['POST', /^\/tip-claims\/(\d+)$/, (db, a, m, b) => {
+    const result = resolveTipClaim(db, a, m[1], b.action);
+    if (result.granted) notifyRoleGranted(db, result.granted);
+    return { claim: result.claim };
+  }],
   ['GET', /^\/roles$/, (db) => ({ roles: listRoles(db) })],
   ['POST', /^\/roles$/, (db, a, _m, b) => createRole(db, a, b)],
   ['PATCH', /^\/roles\/([^/]+)$/, (db, a, m, b) => updateRole(db, a, m[1], b)],
@@ -162,10 +168,6 @@ async function handleAdmin(db, req, res, url) {
   sendJson(res, 200, { ok: true, ...result });
 }
 
-function safeMembership(db, userId) {
-  try { return membershipSummary(db, userId); } catch { return null; }
-}
-
 function requestIp(req) {
   return String(req.headers['x-real-ip'] || req.socket?.remoteAddress || '');
 }
@@ -177,7 +179,6 @@ function sendEmailCodeError(res, err) {
 
 export function createApp(db, { deliverEmail = deliverViaResend, requireSignupEmail = process.env.AUTH_SIGNUP_EMAIL_REQUIRED === '1' } = {}) {
   ensureMembershipSchema(db);
-  ensureReferralSchema(db);
   ensureSignupEmailSchema(db);
   return async function handler(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -214,11 +215,6 @@ export function createApp(db, { deliverEmail = deliverViaResend, requireSignupEm
               responseBody.email = signupEmail;
             } catch (err) { console.error('[signup-email] save failed', err?.message || err); }
           }
-          try {
-            const signup = recordSignup(db, { userId: responseBody.userId, ip: requestIp(req), inviteCode: body.inviteCode });
-            if (signup.error) responseBody.inviteError = '邀请码无效，已按普通注册处理';
-            if (signup.referral?.status === 'pending') settleReferrals(db);
-          } catch (err) { console.error('[referral] record failed', err?.message || err); }
         }
         sendJson(res, status, responseBody, status === 200 ? sessionCookieHeader(responseBody) : {});
         return;
@@ -231,15 +227,11 @@ export function createApp(db, { deliverEmail = deliverViaResend, requireSignupEm
         return;
       }
 
-      if (req.method === 'GET' && url.pathname === '/api/sync/auth/invite') {
+      if (url.pathname === '/api/sync/auth/tip-claim' && (req.method === 'GET' || req.method === 'POST')) {
         const { user } = authenticateRequest(db, req.headers);
         if (!user) { sendJson(res, 401, { message: '请先登录' }); return; }
-        sendJson(res, 200, referralSummary(db, user.id));
-        return;
-      }
-
-      if (req.method === 'GET' && url.pathname === '/api/sync/auth/invite/check') {
-        sendJson(res, 200, inviteCodeInfo(db, url.searchParams.get('code') || ''));
+        const body = req.method === 'POST' ? await readJsonBody(req) : null;
+        sendJson(res, 200, { ok: true, ...(body ? submitTipClaim(db, user.id, body) : myTipClaim(db, user.id)) });
         return;
       }
 
@@ -291,7 +283,7 @@ export function createApp(db, { deliverEmail = deliverViaResend, requireSignupEm
         const row = db.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?').get(sha256Hex(token));
         const cookieHeader = row?.expires_at ? sessionCookieHeader({ accessToken: token, expiresAt: row.expires_at }) : {};
         const mePayload = buildAuthPayload(db, user);
-        sendJson(res, 200, { userId: user.id, username: user.username, ...mePayload, membership: safeMembership(db, user.id) }, { ...cookieHeader, ...permVersionHeader(mePayload.permVersion) });
+        sendJson(res, 200, { userId: user.id, username: user.username, ...mePayload}, { ...cookieHeader, ...permVersionHeader(mePayload.permVersion) });
         return;
       }
 
@@ -300,7 +292,7 @@ export function createApp(db, { deliverEmail = deliverViaResend, requireSignupEm
         const { user } = authenticateRequest(db, req.headers);
         if (user) recordActivity(db, user.id);
         const payload = buildAuthPayload(db, user);
-        sendJson(res, 200, { loggedIn: Boolean(user), username: user?.username || '', ...payload, membership: user ? safeMembership(db, user.id) : null }, user ? permVersionHeader(payload.permVersion) : {});
+        sendJson(res, 200, { loggedIn: Boolean(user), username: user?.username || '', ...payload }, user ? permVersionHeader(payload.permVersion) : {});
         return;
       }
 
@@ -341,15 +333,6 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const db = openDb();
   const { createServer } = await import('node:http');
   const server = createServer(createApp(db));
-  // 会员等级：启动时与之后每小时全量重算（不达标自动降级）。AUTH_MEMBERSHIP_RECOMPUTE=0 可关闭。
-  if (String(process.env.AUTH_MEMBERSHIP_RECOMPUTE ?? '1') !== '0') {
-    const runRecompute = () => {
-      try { console.log('[membership] recompute', JSON.stringify(recomputeAll(db))); } catch (err) { console.error('[membership] recompute failed', err?.message || err); }
-      try { console.log('[referral] settle', JSON.stringify(settleReferrals(db))); } catch (err) { console.error('[referral] settle failed', err?.message || err); }
-    };
-    runRecompute();
-    setInterval(runRecompute, 60 * 60 * 1000).unref();
-  }
   server.listen(PORT, HOST, () => {
     console.log(`[auth-service] listening on http://${HOST}:${PORT}`);
   });

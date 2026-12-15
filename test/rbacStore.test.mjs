@@ -49,7 +49,9 @@ test('logged-in user without cache gets the user-level fallback (not guest locks
   const state = readRbacState(session);
   assert.equal(state.loggedIn, true);
   assert.ok(state.perms.includes('menu:holdings:access'));
-  assert.ok(!state.perms.includes('menu:adminRadar:access'));
+  assert.ok(state.perms.includes('menu:adminRadar:access'), '2026-12-15 起登录即可用');
+  assert.ok(!state.perms.includes('menu:adminHongli:access'));
+  assert.ok(!state.perms.includes('menu:adminRbac:access'));
 });
 
 test('menu cache is keyed by session and permVersion; same version does not re-emit', () => {
@@ -121,7 +123,7 @@ test('notePermVersion forces /me only when the version differs from the cache', 
   assert.equal(stored.accessToken, 'acc_d', 'token untouched');
 });
 
-test('upgrade within the same session emits rbac:upgraded once', async () => {
+test('supporter badge granted within the same session emits rbac:upgraded once', async () => {
   __rbacStoreInternals.reset();
   const session = saveCloudSession({ userId: 'usr_e', username: 'erin', accessToken: 'acc_e' });
   const seen = [];
@@ -129,9 +131,10 @@ test('upgrade within the same session emits rbac:upgraded once', async () => {
   window.addEventListener(RBAC_UPGRADED_EVENT, listener);
   applyRbacPayload(payload('u1', { roles: [{ code: 'user', name: '普通用户' }], topRole: { code: 'user', name: '普通用户' } }), { session });
   applyRbacPayload(payload('u2'), { session });
-  applyRbacPayload(payload('u3', { roles: [{ code: 'vip', name: 'VIP' }, { code: 'user', name: '普通用户' }] }), { session });
+  applyRbacPayload(payload('u3', { roles: [{ code: 'svip', name: '支持者' }, { code: 'user', name: '普通用户' }] }), { session });
+  applyRbacPayload(payload('u4', { roles: [{ code: 'svip', name: '支持者' }, { code: 'user', name: '普通用户' }] }), { session });
   window.removeEventListener(RBAC_UPGRADED_EVENT, listener);
-  assert.deepEqual(seen, ['vip']);
+  assert.deepEqual(seen, ['svip'], '点亮支持者徽章时提示一次');
 });
 
 test('notePermDenied forces a refresh at most once per 10s', async () => {

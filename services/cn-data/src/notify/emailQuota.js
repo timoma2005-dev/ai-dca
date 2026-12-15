@@ -1,9 +1,9 @@
 // 邮件通知每日配额：按用户当日（Asia/Shanghai）已发送的邮件条数限流。
-// 普通用户 10 条、VIP 20 条、SVIP（及继承 SVIP 的管理员）50 条。
+// 登录用户 20 条（2026-12-15 全部功能开放，原 VIP 额度下放）、支持者 svip（及继承它的管理员）50 条。
 // 角色从共享 auth SQLite（只读）读取，口径与 rbacGuard.computeUserPerms 一致：过期角色忽略、按 parent_code 继承。
 import { openAuthDb } from '../authSession.js';
 
-export const EMAIL_DAILY_LIMITS = { user: 10, vip: 20, svip: 50 };
+export const EMAIL_DAILY_LIMITS = { user: 20, vip: 20, svip: 50 };
 
 export function shanghaiDate(now = Date.now()) {
   return new Date(Number(now) + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);

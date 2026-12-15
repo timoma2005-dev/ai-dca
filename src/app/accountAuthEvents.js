@@ -1,11 +1,11 @@
 export const ACCOUNT_AUTH_OPEN_EVENT = 'ai-dca:account-auth-open';
 export const ACCOUNT_AUTH_INTENT_KEY = 'aiDcaAccountAuthIntent_v1';
-// 付费功能内嵌入口（如份额历史 SVIP 锁）打开「会员说明」弹窗（无付费入口）；WorkspacePage 监听。
-export const UPGRADE_QR_OPEN_EVENT = 'ai-dca:upgrade-qr-open';
+// 打开「打赏支持」弹窗（账号菜单、顶栏等入口）；WorkspacePage 监听。
+export const TIP_OPEN_EVENT = 'ai-dca:tip-open';
 
-export function openUpgradeQr({ source = '', role = '' } = {}) {
+export function openTipDialog({ source = '' } = {}) {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent(UPGRADE_QR_OPEN_EVENT, { detail: { source: String(source || '').slice(0, 80), role: String(role || '') } }));
+  window.dispatchEvent(new CustomEvent(TIP_OPEN_EVENT, { detail: { source: String(source || '').slice(0, 80) } }));
 }
 
 function normalizeMode(mode = '') {
@@ -20,7 +20,7 @@ export function openAccountAuth({ mode = 'register', source = '', trigger = '', 
     mode: normalizeMode(mode),
     source: String(source || '').slice(0, 80),
     trigger: String(trigger || '').slice(0, 120),
-    // 可选：登录框顶部的说明（如「SVIP 专享，登录后还需开通」）。
+    // 可选：登录框顶部的说明（如「登录后可查看更长周期」）。
     notice: String(notice || '').slice(0, 200),
     createdAt: Date.now()
   };

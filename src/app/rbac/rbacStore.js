@@ -10,7 +10,6 @@ import { apiUrl } from '../apiBase.js';
 import { CLOUD_SYNC_SESSION_EVENT, loadCloudSession, updateCloudSessionAccess } from '../authSession.js';
 import { showToast } from '../toast.js';
 import { buildGuestFallback, buildUserFallback } from './menuModel.js';
-import { normalizeMembership, sameMembership } from '../membership.js';
 
 export const RBAC_STORE_KEY = 'aiDcaRbacMenus_v1';
 export const RBAC_CHANGED_EVENT = 'rbac:changed';
@@ -21,7 +20,7 @@ const DENIED_REFRESH_MIN_MS = 10_000;
 export const PERM_VERSION_HEADER = 'x-perm-version';
 export const RBAC_ROLE_NOTICE_EVENT = 'ai-dca-role-notice';
 export const RBAC_UPGRADED_EVENT = 'rbac:upgraded';
-const UPGRADE_ROLES = Object.freeze({ vip: 'VIP', svip: 'SVIP' });
+const UPGRADE_ROLES = Object.freeze({ svip: '支持者徽章' });
 
 let memoryState = null;
 let inflight = null;
@@ -58,8 +57,6 @@ export function normalizeRbacPayload(payload = {}, { loggedIn, username = '' } =
     perms: Array.isArray(payload.perms) ? payload.perms.map(String) : [],
     permVersion: String(payload.permVersion || ''),
     isAdmin: Boolean(payload.isAdmin),
-    // 会员进度（注册天数 / 近 30 天活跃）；游客为 null。
-    membership: isLoggedIn ? normalizeMembership(payload.membership) : null,
     source: payload.source || 'server',
   };
 }
@@ -112,7 +109,7 @@ export function applyRbacPayload(payload, { session = loadCloudSession(), logged
   if (!clientLoggedIn && (payload?.loggedIn || payload?.userId)) return false;
   const state = normalizeRbacPayload(payload, { loggedIn: clientLoggedIn, username: session?.username });
   const current = memoryState && memoryState.key === key ? memoryState.state : null;
-  if (current && current.permVersion && current.permVersion === state.permVersion && sameMembership(current.membership, state.membership)) return false;
+  if (current && current.permVersion && current.permVersion === state.permVersion) return false;
   const upgraded = detectUpgrade(current, state);
   memoryState = { key, state };
   if (clientLoggedIn) syncSessionAccess(session, state);
@@ -127,14 +124,14 @@ export function applyRbacPayload(payload, { session = loadCloudSession(), logged
   return true;
 }
 
-/** 同一会话内新获得 VIP / SVIP（授权或会员自动升级）时返回新角色；首次加载、兜底菜单不算。 */
+/** 同一会话内新获得支持者徽章时返回新角色；首次加载、兜底菜单不算。 */
 function detectUpgrade(previous, next) {
   if (!previous?.loggedIn || !next?.loggedIn) return null;
   if (!previous.permVersion || previous.permVersion === 'guest-fallback' || previous.source === 'fallback') return null;
   const before = new Set((previous.roles || []).map((role) => role.code));
   const gained = (next.roles || []).filter((role) => UPGRADE_ROLES[role.code] && !before.has(role.code));
   if (!gained.length) return null;
-  return gained.find((role) => role.code === 'svip') || gained[0];
+  return gained[0];
 }
 
 function announceUpgrade(role) {
@@ -142,7 +139,7 @@ function announceUpgrade(role) {
   const label = UPGRADE_ROLES[role.code] || role.name || role.code;
   window.dispatchEvent(new CustomEvent(RBAC_UPGRADED_EVENT, { detail: { role } }));
   try {
-    showToast({ title: `已开通 ${label}`, description: '权限已生效，无需重新登录。', durationMs: 5000 });
+    showToast({ title: `已点亮${label}`, description: '感谢你的支持，徽章永久有效。', durationMs: 5000 });
   } catch {
     // toast 不可用时忽略
   }

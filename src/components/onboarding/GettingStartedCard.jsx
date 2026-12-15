@@ -35,12 +35,12 @@ function TaskRow({ task, index, onAction, large = false }) {
           {task.badge ? <span className={cx('rounded-full px-1.5 py-px text-[10px] font-bold', BADGE_TONE[task.badgeTone] || BADGE_TONE.muted)}>{task.badge}</span> : null}
         </span>
         <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-          {done ? task.doneDescription || '已完成' : locked ? '当前会员等级暂无此功能' : task.description}
+          {done ? task.doneDescription || '已完成' : locked ? '暂未开放' : task.description}
         </span>
       </span>
       {clickable ? (
         <span className={cx('inline-flex shrink-0 items-center text-xs font-bold lg:mt-auto', locked ? 'text-amber-700' : 'text-indigo-600')}>
-          {locked ? '会员说明' : replayable ? '再看一遍' : task.cta}
+          {locked ? '暂未开放' : replayable ? '再看一遍' : task.cta}
           <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       ) : null}
@@ -109,7 +109,7 @@ export function GettingStartedCard({ tasks, onAction, onDismiss, onFinish, onSki
           <span className="gs-pop flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600" style={{ animation: 'gs-pop .6s ease-out both' }}><PartyPopper className="h-5 w-5" aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-extrabold text-slate-900">{guest ? '恭喜，教程都完成了 🎉' : '恭喜，全部完成 🎉'}</h2>
-            <p className="text-xs text-slate-500">{guest ? '注册后把切换方案保存到自己的账户，常来自动升级 VIP。' : '切换方案和通知都已就绪，溢价拉开时会第一时间推到你手机。'}</p>
+            <p className="text-xs text-slate-500">{guest ? '注册后把切换方案保存到自己的账户，全部功能免费使用。' : '切换方案和通知都已就绪，溢价拉开时会第一时间推到你手机。'}</p>
           </div>
           <button type="button" className="shrink-0 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50" onClick={finish}>收起</button>
         </div>

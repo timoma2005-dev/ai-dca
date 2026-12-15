@@ -1,5 +1,5 @@
 /**
- * 份额页单只基金「历史」数据（SVIP）：/api/etf-history/{code}.json。
+ * 份额页单只基金「历史」数据（登录用户）：/api/etf-history/{code}.json。
  * - nginx auth_request 校验 api:etf-history（svip 及以上）；401 未登录、403 权限不足，均不返回数据。
  * - 由 services/etf-history/build_history.py 每日生成：rows[] = { d, sh, dsh, close, nav, prem, dprem,
  *   eff, effShares, src, tot, net, acctTot, acctNet, allow }，份额单位「份」，溢价单位 %。

@@ -63,10 +63,10 @@ test('quota: only time demos are counted per day; count / save demos are unlimit
 
 test('banner note per limit type', () => {
   assert.equal(demoBannerNote('holdings', { guest: true }), '演示数据，结束演示后删除；注册后可保留你新增的内容');
-  assert.equal(demoBannerNote('fundSwitch', { guest: false }), '演示数据，结束演示后删除；升级后可保留你新增的内容');
+  assert.equal(demoBannerNote('fundSwitch', { guest: false }), '演示数据，结束演示后删除；登录后可保留你新增的内容');
   assert.equal(demoBannerNote('notify', { guest: true }), '演示数据，结束演示后删除');
   assert.equal(demoBannerNote('dataRepair', { guest: false }), '演示数据，结束演示后删除');
-  assert.match(demoBannerNote('adminRadar', { guest: false, roleLabel: 'SVIP' }), /部分数据.*升级 SVIP/);
+  assert.match(demoBannerNote('adminRadar', { guest: true }), /部分数据.*注册后查看全部/);
   assert.equal(demoBannerNote('adminAuction'), '模拟数据，到时自动结束演示');
   assert.match(demoBannerNote('markets', { guest: true }), /保留 15 分钟/);
 });
@@ -120,7 +120,7 @@ test.after(cleanup);
 const NOW = Date.parse('2026-10-24T10:23:00+08:00');
 const DATA = buildRadarDemoSnapshot(NOW);
 const RANKED = rankRadarEtfs(DATA);
-const COUNT_DEMO = { tab: 'adminRadar', limit: 'count', visibleRows: 3, guest: true, roleLabel: 'SVIP', onUpgrade() {} };
+const COUNT_DEMO = { tab: 'adminRadar', limit: 'count', visibleRows: 3, guest: true, onUpgrade() {} };
 
 test('radar ranking in a count demo renders only the first 3 ETFs; the rest are placeholder rows behind a CTA overlay', () => {
   const html = mod.render('RadarRanking', { data: DATA, selectedCode: null }, COUNT_DEMO);
@@ -131,7 +131,7 @@ test('radar ranking in a count demo renders only the first 3 ETFs; the rest are 
   }
   assert.equal((html.match(/aria-pressed=/g) || []).length, 3, 'only 3 real rows');
   assert.match(html, new RegExp(`data-locked-count="${RANKED.length - 3}"`));
-  assert.match(html, /注册\/升级 S?VIP 查看全部/);
+  assert.match(html, /免费注册后查看全部/);
   assert.match(html, /注册查看全部/);
   // 未在演示中：全部渲染、无遮罩
   const full = mod.render('RadarRanking', { data: DATA, selectedCode: null });
@@ -145,7 +145,7 @@ test('radar rotation advice hides the off-screen lowest ETF and the spread in a 
   const html = mod.render('RadarRanking', { data: DATA, selectedCode: sel }, { ...COUNT_DEMO, guest: false });
   assert.ok(!html.includes(lowest.code));
   assert.match(html, /--\.--/);
-  assert.match(html, /升级 SVIP 查看全部/);
+  assert.match(html, /注册查看全部/);
 });
 
 test('best pair shows the sell half and the spread (conclusion) in a count demo; buy side and recent pairs are masked', () => {
@@ -159,7 +159,7 @@ test('best pair shows the sell half and the spread (conclusion) in a count demo;
   assert.match(html, /data-testid="demo-locked-value"/);
   const side = mod.render('RadarSidebar', { data: DATA, receivedAt: NOW, session: { label: '盘中' }, clockNow: NOW, computeState: 'idle', showPipeline: false }, COUNT_DEMO);
   for (const item of DATA.recentOpportunities) assert.ok(!side.includes(item.pair), `recent ${item.pair} masked`);
-  assert.match(side, /升级查看/);
+  assert.match(side, /注册查看/);
   for (const item of DATA.recentOpportunities) assert.ok(side.includes(item.date), `recent ${item.date} shown`);
 });
 
@@ -174,20 +174,17 @@ test('FeatureDemo banner: time shows a countdown; count / save show no timer and
   assert.match(save, /data-testid="feature-demo-exit"[^>]*>结束演示</);
   const repair = mod.render('FeatureDemo', { tab: 'dataRepair', guest: false, onUpgrade() {} });
   assert.match(repair, /演示数据，结束演示后删除</);
-  const count = mod.render('FeatureDemo', { tab: 'adminRadar', guest: false, roleLabel: 'SVIP', onUpgrade() {} });
+  const count = mod.render('FeatureDemo', { tab: 'adminRadar', guest: true, onUpgrade() {} });
   assert.match(count, /部分数据/);
   assert.doesNotMatch(count, /剩余/);
 });
 
 test('guard page: button reads 体验一下; unlimited demos hide the daily count, time demos keep it', () => {
-  const unlimited = mod.render('AccessGuardPage', { status: 'login', requiredRole: { code: 'vip', name: 'VIP' }, demo: { ...demoQuotaFor('holdings', { storage: new FakeStorage() }), points: ['a'] }, onDemo() {}, autoPromptLogin: false });
+  const unlimited = mod.render('AccessGuardPage', { status: 'login', requiredRole: { code: 'user', name: '普通用户' }, demo: { ...demoQuotaFor('holdings', { storage: new FakeStorage() }), points: ['a'] }, onDemo() {}, autoPromptLogin: false });
   assert.match(unlimited, /体验一下/);
   assert.doesNotMatch(unlimited, /今日还可体验|次数已用完/);
   assert.doesNotMatch(unlimited, /disabled=""/);
-  const paid = mod.render('AccessGuardPage', { status: 'forbidden', requiredRole: { code: 'svip', name: 'SVIP' }, demo: { ...demoQuotaFor('adminRadar', { storage: new FakeStorage() }) }, onDemo() {}, onUpgrade() {} });
-  assert.doesNotMatch(paid, /今日还可体验/);
-  assert.match(paid, /开通后刷新页面即可使用/);
-  const timed = mod.render('AccessGuardPage', { status: 'login', requiredRole: { code: 'vip', name: 'VIP' }, demo: { ...demoQuotaFor('markets', { storage: new FakeStorage() }) }, onDemo() {}, autoPromptLogin: false });
+  const timed = mod.render('AccessGuardPage', { status: 'login', requiredRole: { code: 'user', name: '普通用户' }, demo: { ...demoQuotaFor('markets', { storage: new FakeStorage() }) }, onDemo() {}, autoPromptLogin: false });
   assert.match(timed, /体验一下/);
   assert.match(timed, /今日还可体验 3 次/);
 });

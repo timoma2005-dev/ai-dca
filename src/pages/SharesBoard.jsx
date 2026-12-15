@@ -5,7 +5,7 @@
  * - 视图三选一（Detent Shift 风格，滑块随选项移动）：卡片 / 表格 / 变化；「变化」按盘前份额变化排成发散条形图，
  *   条目在视图与筛选间切换时平移到新位置（motion layout）。手机只有 列表 / 变化 两项。
  * - 手机（≤640px）：Home 面板式紧凑列表，标题「N只基金收紧，对比 P → T。」+ 三行条目。
- * - 点「PCF 清单」/ 手机条目弹出居中弹窗（X、背景、Esc 关闭）：「PCF 清单」页签复用 PcfDetailDrawer，「历史」页签（SVIP）见 shares/EtfHistoryTab.jsx。
+ * - 点「PCF 清单」/ 手机条目弹出居中弹窗（X、背景、Esc 关闭）：「PCF 清单」页签复用 PcfDetailDrawer，「历史」页签（需登录）见 shares/EtfHistoryTab.jsx。
  * 数据：快照 sharesClient（worker 预计算 limitChanges / prevLimitDate / 沪市份额 / 行情名称）；
  * 老快照没有 limitChanges 时，按 code + 日期用 pcfDetailClient 读两天 PCF 自行对比（模块级缓存，失败重试一次）。
  */
@@ -19,7 +19,7 @@ import { usePcfAtLimitCodes } from '../app/usePcfAtLimitCodes.js';
 import './shares-board.css';
 import './shares/etf-history.css';
 
-// 「历史」页签（SVIP）含 recharts，按需加载。
+// 「历史」页签（需登录）含 recharts，按需加载。
 const EtfHistoryTab = lazy(() => import('./shares/EtfHistoryTab.jsx'));
 
 const isSz = (r) => r.code.startsWith('159');
@@ -313,14 +313,14 @@ function LimitCell({ label, after, change }) {
   );
 }
 
-// 「历史」入口（SVIP）：卡片底栏 / 表格末列 / 手机条目右下角，点了直接打开弹窗的历史页签。
+// 「历史」入口：卡片底栏 / 表格末列 / 手机条目右下角，点了直接打开弹窗的历史页签。
 function HistoryLink({ onClick, className = '' }) {
   return (
     <button
       type="button"
       className={`nx-his-link ${className}`}
       aria-haspopup="dialog"
-      title="近一年份额、额度与溢价历史（SVIP）"
+      title="近一年份额、额度与溢价历史"
       onClick={onClick}
     >
       <Diamond size={11} aria-hidden="true" />
@@ -329,13 +329,12 @@ function HistoryLink({ onClick, className = '' }) {
   );
 }
 
-// 顶部提示条：告诉用户有 SVIP 历史，点了打开当前列表第一只的历史。
+// 顶部提示条：告诉用户有历史数据，点了打开当前列表第一只的历史。
 function HistoryHint({ onClick, compact }) {
   return (
     <button type="button" className={`nx-his-hint${compact ? ' compact' : ''}`} onClick={onClick}>
       <Diamond size={12} aria-hidden="true" />
       <span>{compact ? '近一年份额/额度/溢价历史' : '每只 ETF 近一年份额、额度与溢价历史'}</span>
-      <span className="nx-svip-tag">SVIP</span>
       {!compact && <span className="nx-his-hint-go">点卡片「历史」查看 ›</span>}
     </button>
   );
@@ -571,10 +570,6 @@ function PcfModal({ row, date, onClose, DetailDrawer, initialTab = 'pcf' }) {
             onClick={() => setTab('history')}
           >
             历史
-            <span className="nx-svip-tag">
-              <Diamond size={9} aria-hidden="true" />
-              SVIP
-            </span>
           </button>
         </div>
         <div className="nx-modal-body">

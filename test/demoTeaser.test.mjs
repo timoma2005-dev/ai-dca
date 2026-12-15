@@ -30,7 +30,7 @@ test('radar teaser snapshot keeps real top 3 and masks the buy side', () => {
   assert.equal(pair.spread, 7.78);
   assert.ok(pair.buy.code.startsWith('demo-hidden-'));
   assert.equal(candidatePair(snap).buy.code, pair.buy.code);
-  assert.ok(snap.recentOpportunities.every((r) => r.pair === '升级查看'));
+  assert.ok(snap.recentOpportunities.every((r) => r.pair === '注册查看'));
   assert.equal(buildRadarTeaserSnapshot(null), null);
 });
 

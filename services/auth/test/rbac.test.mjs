@@ -55,20 +55,20 @@ describe('rbac: inheritance, expiry and payload', () => {
     for (const key of ['adminRadar', 'adminAuction', 'adminQuant', 'adminRbac']) assert.equal(byKey[key], undefined, key);
   });
 
-  it('user inherits guest, sees VIP/SVIP menus locked, admin menu hidden', () => {
+  it('user inherits guest, gets every former VIP/SVIP menu, admin menu hidden', () => {
     const u = reg(db, 'plainuser');
     assert.deepEqual(u.roles.map((r) => r.code), ['user']);
     assert.equal(u.topRole.code, 'user');
     assert.equal(u.isAdmin, false);
     const byKey = Object.fromEntries(flatten(u.menus).map((m) => [m.key, m]));
     for (const key of ['home', 'holdings', 'tradePlans', 'fundSwitch', 'notify', 'dataRepair']) assert.equal(byKey[key].locked, false, key);
-    assert.equal(byKey.adminRadar.locked, true);
-    assert.equal(byKey.adminRadar.requiredRole.code, 'vip');
-    assert.equal(byKey.adminAuction.requiredRole.code, 'svip');
-    assert.equal(byKey.adminQuant.requiredRole.code, 'svip');
+    for (const key of ['adminRadar', 'adminAuction', 'adminQuant']) assert.equal(byKey[key].locked, false, key);
     assert.equal(byKey.adminRbac, undefined);
-    assert.ok(u.perms.includes('api:account'));
-    assert.ok(!u.perms.includes('api:nasdaq-radar'));
+    for (const perm of ['api:account', 'api:nasdaq-radar', 'api:paper-trade']) assert.ok(u.perms.includes(perm), perm);
+    assert.ok(!u.perms.includes('api:rbac-admin'));
+    assert.ok(!u.perms.includes('api:nasdaq-radar-compute'));
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM role_permissions WHERE role_code IN ('vip', 'svip')").get().n, 0);
+    assert.equal(db.prepare("SELECT name FROM roles WHERE code = 'svip'").get().name, '支持者');
   });
 
   it('svip inherits vip and user (svip→vip→user)', () => {
@@ -85,29 +85,29 @@ describe('rbac: inheritance, expiry and payload', () => {
 
   it('multiple roles are unioned', () => {
     const u = reg(db, 'multi');
-    grantDirect(db, u.userId, 'vip');
+    grantDirect(db, u.userId, 'svip');
     grantDirect(db, u.userId, 'auction_viewer');
     const access = computeAccess(db, { id: u.userId, username: 'multi' });
-    assert.ok(access.perms.has('menu:adminRadar:access'));
+    assert.ok(access.closure.has('svip') && access.closure.has('auction_viewer'));
     assert.ok(access.perms.has('menu:adminAuction:access'));
-    assert.ok(!access.perms.has('menu:adminQuant:access'));
+    assert.ok(!access.perms.has('menu:adminRbac:access'));
   });
 
   it('expired roles are ignored automatically', () => {
     const u = reg(db, 'expiring');
-    grantDirect(db, u.userId, 'vip', new Date(Date.now() - 1000).toISOString());
+    grantDirect(db, u.userId, 'admin', new Date(Date.now() - 1000).toISOString());
     let payload = buildAuthPayload(db, { id: u.userId, username: 'expiring' });
     assert.deepEqual(payload.roles.map((r) => r.code), ['user']);
-    assert.ok(!payload.perms.includes('menu:adminRadar:access'));
+    assert.ok(!payload.perms.includes('menu:adminRbac:access'));
     const future = new Date(Date.now() + 86400000).toISOString();
-    grantDirect(db, u.userId, 'vip', future);
+    grantDirect(db, u.userId, 'admin', future);
     payload = buildAuthPayload(db, { id: u.userId, username: 'expiring' });
-    assert.deepEqual(payload.roles.map((r) => [r.code, r.expiresAt]), [['vip', future], ['user', null]]);
-    assert.ok(payload.perms.includes('menu:adminRadar:access'));
+    assert.deepEqual(payload.roles.map((r) => [r.code, r.expiresAt]), [['admin', future], ['user', null]]);
+    assert.ok(payload.perms.includes('menu:adminRbac:access'));
     // 用 now 参数模拟时间流逝：到期后自动失效。
     const later = new Date(Date.now() + 2 * 86400000).toISOString();
     const access = computeAccess(db, { id: u.userId, username: 'expiring' }, { now: later });
-    assert.ok(!access.perms.has('menu:adminRadar:access'));
+    assert.ok(!access.perms.has('menu:adminRbac:access'));
   });
 
   it('permVersion changes when roles change', () => {
@@ -152,7 +152,8 @@ describe('rbac: token handling and requirePerm', () => {
     assert.equal(requirePerm(db, {}, 'menu:holdings:access').status, 401);
     assert.equal(requirePerm(db, bearer('acc_forged'), 'menu:home:access').status, 401);
     assert.equal(requirePerm(db, bearer(u.accessToken), 'menu:holdings:access').ok, true);
-    assert.equal(requirePerm(db, bearer(u.accessToken), 'api:nasdaq-radar').status, 403);
+    assert.equal(requirePerm(db, bearer(u.accessToken), 'api:nasdaq-radar').ok, true);
+    assert.equal(requirePerm(db, bearer(u.accessToken), 'api:rbac-admin').status, 403);
     db.prepare('UPDATE sessions SET expires_at = ? WHERE user_id = ?').run(new Date(Date.now() - 1000).toISOString(), u.userId);
     assert.equal(requirePerm(db, bearer(u.accessToken), 'menu:holdings:access').status, 401);
     assert.equal(requirePerm(db, {}, 'not a perm').status, 400);
@@ -258,12 +259,13 @@ describe('rbac: HTTP endpoints', () => {
   it('check returns 401 / 403 / 200 for nginx auth_request', async () => {
     const user = (await call('/api/sync/auth/register', { method: 'POST', body: { username: 'radaruser', passwordHash: CLIENT_HASH } })).json;
     assert.equal((await call('/api/sync/auth/check?perm=api:nasdaq-radar')).status, 401);
-    assert.equal((await call('/api/sync/auth/check?perm=api:nasdaq-radar', { token: user.accessToken })).status, 403);
-    grantDirect(db, user.userId, 'vip');
     const ok = await call('/api/sync/auth/check?perm=api:nasdaq-radar', { token: user.accessToken });
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get('x-auth-username'), 'radaruser');
-    assert.equal((await call('/api/sync/auth/check?perm=menu:adminAuction:access', { token: user.accessToken })).status, 403);
+    assert.equal((await call('/api/sync/auth/check?perm=menu:adminAuction:access', { token: user.accessToken })).status, 200);
+    assert.equal((await call('/api/sync/auth/check?perm=api:rbac-admin', { token: user.accessToken })).status, 403);
+    grantDirect(db, user.userId, 'admin');
+    assert.equal((await call('/api/sync/auth/check?perm=api:rbac-admin', { token: user.accessToken })).status, 200);
     assert.equal((await call('/api/sync/auth/check?perm=menu:home:access')).status, 200);
   });
 
@@ -271,11 +273,11 @@ describe('rbac: HTTP endpoints', () => {
     const user = (await call('/api/sync/auth/register', { method: 'POST', body: { username: 'pvuser', passwordHash: CLIENT_HASH } })).json;
     const before = await call('/api/sync/auth/me', { token: user.accessToken });
     assert.equal(before.headers.get('x-perm-version'), before.json.permVersion);
-    const denied = await call('/api/sync/auth/check?perm=api:nasdaq-radar', { token: user.accessToken });
+    const denied = await call('/api/sync/auth/check?perm=api:rbac-admin', { token: user.accessToken });
     assert.equal(denied.status, 403);
     assert.equal(denied.headers.get('x-perm-version'), before.json.permVersion);
-    grantDirect(db, user.userId, 'vip');
-    const check = await call('/api/sync/auth/check?perm=api:nasdaq-radar', { token: user.accessToken });
+    grantDirect(db, user.userId, 'admin');
+    const check = await call('/api/sync/auth/check?perm=api:rbac-admin', { token: user.accessToken });
     assert.equal(check.status, 200);
     const after = await call('/api/sync/auth/me', { token: user.accessToken });
     assert.notEqual(after.json.permVersion, before.json.permVersion);
@@ -291,8 +293,8 @@ describe('rbac: HTTP endpoints', () => {
       headers: { Authorization: `Bearer ${user.accessToken}`, 'X-Roles': 'admin', 'X-Perms': 'api:rbac-admin', Cookie: 'perms=api:rbac-admin; locked=false' },
     });
     const me = await res.json();
-    const radar = flatten(me.menus).find((m) => m.key === 'adminRadar');
-    assert.equal(radar.locked, true);
+    assert.equal(flatten(me.menus).find((m) => m.key === 'adminRbac'), undefined);
+    assert.ok(!me.perms.includes('api:rbac-admin'));
     assert.equal(me.isAdmin, false);
     const admin = await fetch(`${base}/api/sync/auth/admin/users?q=tamper`, {
       headers: { Authorization: `Bearer ${user.accessToken}`, 'X-Roles': 'admin' },

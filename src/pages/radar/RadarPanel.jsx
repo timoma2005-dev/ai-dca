@@ -52,10 +52,10 @@ function RadarSkeleton() {
 }
 
 export default function RadarPanel({ session }) {
-  // 读取：menu:adminRadar:access（所需角色见服务端菜单 requiredRole，当前 SVIP）；手动计算：管理员（服务端 api:nasdaq-radar-compute 再次校验）。
+  // 读取：menu:adminRadar:access（所需角色见服务端菜单 requiredRole，当前登录即可）；手动计算：管理员（服务端 api:nasdaq-radar-compute 再次校验）。
   // 演示模式：只读可见（计算按钮仍只给管理员，见 canCompute）。
   const demo = useDemoActive();
-  const roleLabel = useRequiredRoleLabel('adminRadar', 'SVIP');
+  const roleLabel = useRequiredRoleLabel('adminRadar', '');
   const isAdmin = isAnalyticsAdmin(session) || canAccessMenuFromSession(session, 'adminRadar') || demo;
   const canCompute = isAnalyticsAdmin(session);
   const clockNow = useRadarClock({ enabled: isAdmin });
@@ -180,7 +180,6 @@ export default function RadarPanel({ session }) {
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">纳指 ETF 溢价雷达</h2>
             <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">测试中</span>
-            <span className="hidden text-xs text-slate-400 sm:inline">VIP 及以上可见</span>
           </div>
         </div>
         {canCompute ? <button

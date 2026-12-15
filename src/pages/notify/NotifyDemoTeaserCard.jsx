@@ -3,7 +3,7 @@ import { BellRing } from 'lucide-react';
 import { useDemoActive, useFeatureDemo } from '../../components/rbac/demo-lock.jsx';
 
 // 通知演示：用当天真实雷达结论生成一条「如果你开了预警，你会收到」的预览。
-// 只用服务端预告接口（卖出侧 + 价差），买入侧本就不下发，这里显示为「升级查看」。
+// 只用服务端预告接口（卖出侧 + 价差），买入侧本就不下发，这里显示为「注册查看」。
 export const NOTIFY_TEASER_PATH = '/api/notify/demo-teaser/radar';
 
 export function buildNotifyTeaserMessage(teaser) {

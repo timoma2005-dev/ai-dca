@@ -7,8 +7,7 @@
 export const ROLE_LABELS = {
   guest: '游客',
   user: '普通用户',
-  vip: 'VIP',
-  svip: 'SVIP',
+  svip: '支持者',
   admin: '管理员',
   superadmin: '超级管理员',
 };
@@ -33,11 +32,9 @@ const SEED_MENUS = [
 
 export const RBAC_MANAGED_TABS = new Set(SEED_MENUS.map(([key]) => key));
 
-// 2026-10-25：持仓 / 交易计划 / 数据修复对游客放开（数据只存本机，登录后再同步）；份额新增改为 VIP。
-// 会员分层（2026-10-24，10-25 份额新增并入 VIP）：VIP = 行情 + 份额新增 + 换基 + 通知推送；SVIP 再加雷达与竞价看板；日内轮动 2026-12-07 下放 VIP（migration 010）。
-// 2026-11-26：日内轮动从仅超级管理员下放到 SVIP（services/auth/migrations/006-rotator-svip.sql）。
-const USER_LOCKED = { shares: 'vip', fundSwitch: 'vip', notify: 'vip', adminRadar: 'svip', adminAuction: 'svip', adminRotator: 'vip', adminHongli: 'superadmin' };
-const VIP_NAMES = { vip: 'VIP', svip: 'SVIP' };
+// 2026-12-15：全部功能对登录用户开放（services/auth/migrations/011-open-all.sql），不再有 VIP / SVIP 门槛；
+// svip 角色只是「支持者」徽章。登录用户只剩管理功能锁着；游客可看首页 / 行情 / 文章 / 持仓 / 数据修复，其余需登录。
+const USER_LOCKED = { adminHongli: 'superadmin' };
 
 const GUEST_OPEN = new Set(['home', 'markets', 'articles', 'holdings', 'dataRepair']);
 const GUEST_LOCKED = new Set(['shares', 'fundSwitch', 'notify']);
@@ -46,7 +43,7 @@ function seedItem([key, label, icon, group, sort, subtitle], locked) {
   const requiredCode = locked ? USER_LOCKED[key] || 'user' : null;
   return {
     key, label, tab: key, icon, group, sort, subtitle, parentKey: null, locked,
-    requiredRole: requiredCode ? { code: requiredCode, name: VIP_NAMES[requiredCode] || ROLE_LABELS[requiredCode] } : null,
+    requiredRole: requiredCode ? { code: requiredCode, name: ROLE_LABELS[requiredCode] } : null,
     children: [],
   };
 }
@@ -75,7 +72,7 @@ export function buildGuestFallback() {
 
 /**
  * 已登录但还拿不到服务端菜单时（首屏无缓存 / auth 服务暂不可达）的兜底：
- * 与种子 user 角色一致（user 菜单可访问，VIP/SVIP 菜单锁住）；isAdmin 时全部可访问。
+ * 与线上 user 角色一致（除管理功能外全部可访问）；isAdmin 时全部可访问。
  * 只影响展示，服务端仍会拒绝越权请求。
  */
 export function buildUserFallback({ isAdmin = false } = {}) {
@@ -84,7 +81,6 @@ export function buildUserFallback({ isAdmin = false } = {}) {
     .map((row) => {
       const requiredCode = isAdmin ? null : USER_LOCKED[row[0]];
       const item = seedItem(row, Boolean(requiredCode));
-      item.requiredRole = requiredCode ? { code: requiredCode, name: VIP_NAMES[requiredCode] } : null;
       return item;
     });
   const perms = [];
@@ -134,7 +130,7 @@ export function canAccessMenu(state, key) {
  * ?tab= 路由守卫：
  * - ok：可访问；
  * - login：游客访问需要登录的 tab（锁住的菜单或隐藏的受管 tab）→ 弹登录；
- * - forbidden：已登录但角色不足 → 403 页（需要 VIP/SVIP…）。
+ * - forbidden：已登录但角色不足 → 403 页（仅管理员）。
  * 不受 RBAC 管理的 tab（例如旧的 strategy）一律 ok。
  */
 export function evaluateTabAccess(state, tabKey) {
@@ -173,18 +169,11 @@ export function requiredRoleLabel(requiredRole) {
 }
 
 const LOGIN_ONLY_ROLES = new Set(['', 'guest', 'user']);
-const PAID_ROLES = new Set(['vip', 'svip']);
 
-/** 需要付费角色（VIP / SVIP）才能使用。 */
-export function isPaidRole(requiredRole) {
-  return PAID_ROLES.has(requiredRole?.code || '');
-}
-
-/** 锁定菜单的短标签：只需登录的显示「需登录」，付费功能显示「VIP 专享」，管理功能显示「仅管理员」。 */
+/** 锁定菜单的短标签：只需登录的显示「需登录」，管理功能显示「仅管理员」。 */
 export function lockLabelFor(requiredRole) {
   const code = requiredRole?.code || '';
   if (LOGIN_ONLY_ROLES.has(code)) return '需登录';
-  if (PAID_ROLES.has(code)) return `${requiredRole.name || ROLE_LABELS[code]} 专享`;
   if (code === 'admin' || code === 'superadmin') return '仅管理员';
   return `需${requiredRoleLabel(requiredRole)}`;
 }
@@ -195,18 +184,17 @@ export function isAdminState(state) {
   return codes.includes('admin') || codes.includes('superadmin');
 }
 
-/** 头像角标：VIP 金色、SVIP 钻石、管理员盾牌（取最高角色）。 */
+/** 头像角标：支持者钻石、管理员盾牌（取最高角色）。 */
 export function roleBadgeFor(topRole) {
   const code = topRole?.code || '';
   if (code === 'superadmin' || code === 'admin') return { kind: 'shield', label: ROLE_LABELS[code], tone: 'indigo' };
-  if (code === 'svip') return { kind: 'diamond', label: 'SVIP', tone: 'violet' };
-  if (code === 'vip') return { kind: 'crown', label: 'VIP', tone: 'gold' };
+  if (code === 'svip') return { kind: 'diamond', label: ROLE_LABELS.svip, tone: 'violet' };
   return null;
 }
 
-const RING_TIERS = ['superadmin', 'admin', 'svip', 'vip'];
+const RING_TIERS = ['superadmin', 'admin', 'svip'];
 
-/** 头像光圈等级（参考 Google 账号头像外圈）：VIP 金、SVIP 紫粉、管理员蓝、超级管理员四色；其余无光圈。 */
+/** 头像光圈等级（参考 Google 账号头像外圈）：支持者紫粉、管理员蓝、超级管理员四色；其余无光圈。 */
 export function roleRingFor(topRole) {
   const code = topRole?.code || '';
   if (!RING_TIERS.includes(code)) return null;

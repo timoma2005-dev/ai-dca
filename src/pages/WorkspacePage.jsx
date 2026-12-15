@@ -16,10 +16,10 @@ import { saveWorkspaceReturn } from '../app/workspaceReturn.js';
 import { CONVERSION_PROMPT_EVENT, CONVERSION_NAVIGATE_EVENT } from '../app/conversionPrompts.js';
 import { ConversionPromptCard } from '../components/conversion-prompt-card.jsx';
 import { ShareLandingBar } from '../components/share-landing-bar.jsx';
-import { ACCOUNT_AUTH_OPEN_EVENT, UPGRADE_QR_OPEN_EVENT, openAccountAuth } from '../app/accountAuthEvents.js';
+import { ACCOUNT_AUTH_OPEN_EVENT, TIP_OPEN_EVENT, openAccountAuth } from '../app/accountAuthEvents.js';
 import { loadAccountMenu } from '../app/loadAccountMenu.js';
 import { useRbac } from '../app/rbac/useRbac.js';
-import { RBAC_MANAGED_TABS, evaluateTabAccess, flattenMenus, isAdminState, isPaidRole, requiredRoleLabel, splitSidebarMenus } from '../app/rbac/menuModel.js';
+import { RBAC_MANAGED_TABS, evaluateTabAccess, flattenMenus, isAdminState, splitSidebarMenus } from '../app/rbac/menuModel.js';
 import { resolveMenuIcon } from '../components/rbac/menu-icons.js';
 import { AccessGuardPage } from '../components/rbac/access-guard-page.jsx';
 import { FeatureDemo } from '../components/rbac/feature-demo.jsx';
@@ -32,8 +32,8 @@ import { StepHintHost } from '../components/onboarding/StepHintHost.jsx';
 import { ONBOARDING_FLOW_COMPLETE_EVENT, ONBOARDING_OPEN_EVENT, ONBOARDING_START_DEMO_EVENT, ONBOARDING_START_EVENT, consumeOnboardingDemoCompleted, isOnboardingHintActive, markOnboardingDemoCompleted, writeOnboardingState } from '../app/onboarding/state.js';
 import { ONBOARDING_FLOWS } from '../app/onboarding/catalog.js';
 import { useAutoPromptBusy, useAutoPromptSlot } from '../app/promptQueue.js';
-import { markMembershipSeen, membershipAutoReason } from '../app/membership.js';
-import { MembershipDialog } from '../components/membership/MembershipDialog.jsx';
+import { TipDialog } from '../components/support/TipDialog.jsx';
+import { TipNudge } from '../components/support/TipNudge.jsx';
 
 // 各主 tab 使用 React.lazy 按需加载，在 Vite 中会被拆成独立 chunk。
 const FundSwitchExperience = lazy(() => import('./FundSwitchExperience.jsx').then((m) => ({ default: m.FundSwitchExperience })));
@@ -204,8 +204,8 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
   const [tabHistory, setTabHistory] = useState([]);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [mobileBottomSheetHidden, setMobileBottomSheetHidden] = useState(() => isMobileBottomSheetOpen());
-  const [showQrModal, setShowQrModal] = useState(false);
-  const [membershipDismissedKey, setMembershipDismissedKey] = useState('');
+  const [showTip, setShowTip] = useState(false);
+  const closeTip = useCallback(() => setShowTip(false), []);
   const [demoTab, setDemoTab] = useState('');
   const [demoDoneFlow, setDemoDoneFlow] = useState(null);
   const [showDisclaimer, setShowDisclaimer] = useState(false);
@@ -306,11 +306,9 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
   }, []);
 
   useEffect(() => {
-    function handleOpenUpgradeQr(event) {
-      setShowQrModal(true);
-    }
-    window.addEventListener(UPGRADE_QR_OPEN_EVENT, handleOpenUpgradeQr);
-    return () => window.removeEventListener(UPGRADE_QR_OPEN_EVENT, handleOpenUpgradeQr);
+    const handleOpenTip = () => setShowTip(true);
+    window.addEventListener(TIP_OPEN_EVENT, handleOpenTip);
+    return () => window.removeEventListener(TIP_OPEN_EVENT, handleOpenTip);
   }, []);
 
   useEffect(() => {
@@ -469,28 +467,12 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
 
   // ?tab= 路由守卫：无权限时不再静默回退到默认 tab，而是渲染登录 / 403 守卫页（见 renderActivePanel）。
   const activeAccess = tabAccessOf(activeTab, typeof window !== 'undefined' ? window.location.hash || '' : '');
-  // 付费功能演示：未开通 VIP/SVIP 时可先体验（按 limit 限时 / 限条数 / 不计时，见 app/demo/featureDemo.js）。
+  // 功能演示：游客可先体验需登录的功能（按 limit 限时 / 限条数 / 不计时，见 app/demo/featureDemo.js）。
   const demoAsGuest = activeAccess.status === 'login';
-  const demoFeature = demoAsGuest || (activeAccess.status === 'forbidden' && isPaidRole(activeAccess.requiredRole)) ? demoFeatureFor(activeTab) : null;
-  const handleDemoUpgrade = demoAsGuest
-    ? () => openAccountAuth({ mode: 'register', source: 'feature-demo', trigger: activeTab })
-    : () => setShowQrModal(true);
+  const demoFeature = demoAsGuest ? demoFeatureFor(activeTab) : null;
+  const handleDemoUpgrade = () => openAccountAuth({ mode: 'register', source: 'feature-demo', trigger: activeTab });
   const demoOffer = demoFeature ? { ...demoQuotaFor(activeTab), points: demoFeature.points, pitch: demoFeature.pitch, retainedUntil: readDemoSession(activeTab)?.expiresAt || 0 } : null;
   const demoActive = Boolean(demoFeature) && demoTab === activeTab;
-  // 会员体系弹窗：每个账号首次弹一次，之后等级升降时再弹一次（管理员不自动弹）；「会员说明」入口手动打开同一弹窗。
-  const membershipUserKey = rbac.loggedIn ? String(cloudSession?.userId || accountUsername || '') : '';
-  const membershipAuto = rbac.loggedIn && !rbac.isAdmin && !demoActive ? membershipAutoReason(membershipUserKey, rbac.membership) : null;
-  const membershipAutoKey = membershipAuto ? `${membershipUserKey}:${rbac.membership?.tier || ''}` : '';
-  const membershipWant = Boolean(membershipAuto) && membershipDismissedKey !== membershipAutoKey;
-  const membershipGranted = useAutoPromptSlot('membership', membershipWant, { priority: 60 });
-  const membershipAutoOpen = membershipWant && membershipGranted;
-  const membershipEffectiveTier = ['svip', 'vip'].includes(rbac.topRole?.code) ? rbac.topRole.code : (rbac.isAdmin ? 'svip' : '');
-  const membershipDisplayTier = rbac.membership && membershipEffectiveTier !== rbac.membership.tier ? membershipEffectiveTier : '';
-  const closeMembership = useCallback(() => {
-    setShowQrModal(false);
-    if (membershipUserKey && rbac.membership) markMembershipSeen(membershipUserKey, rbac.membership);
-    if (membershipAutoKey) setMembershipDismissedKey(membershipAutoKey);
-  }, [membershipUserKey, rbac.membership, membershipAutoKey]);
   function startFeatureDemo() {
     window.__AI_DCA_DEMO_VARIANT__ = '';
     if (consumeDemoQuota(activeTab)) setDemoTab(activeTab);
@@ -533,15 +515,14 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
   }, []);
 
   useEffect(() => {
-    if (!showQrModal && !showDisclaimer) return undefined;
+    if (!showDisclaimer) return undefined;
     function handleModalKeyDown(event) {
       if (event.key !== 'Escape') return;
-      setShowQrModal(false);
       setShowDisclaimer(false);
     }
     window.addEventListener('keydown', handleModalKeyDown);
     return () => window.removeEventListener('keydown', handleModalKeyDown);
-  }, [showQrModal, showDisclaimer]);
+  }, [showDisclaimer]);
 
   useEffect(() => {
     const canonicalUrl = preserveTabQueryParams(buildWorkspaceUrl(activeTab, { inPagesDir }), activeTab);
@@ -748,7 +729,6 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
           menuLabel={activeAccess.menu?.label || WORKSPACE_TAB_META[activeTab]?.label || ''}
           username={accountUsername}
           onLogin={() => openAccountAuth({ mode: 'login', source: 'rbac-route-guard', trigger: activeTab })}
-          onUpgrade={() => setShowQrModal(true)}
           demo={demoOffer}
           onDemo={startFeatureDemo}
           autoPromptLogin={!demoOffer}
@@ -770,9 +750,7 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
                     accessOf={tabAccessOf}
                     demoActive={demo}
                     takeover={takeover}
-                    roles={rbac.roles}
                     onRegister={() => openAccountAuth({ mode: 'register', source: 'onboarding', trigger: 'home' })}
-                    onUpgrade={() => setShowQrModal(true)}
                   />
                 )}
               />
@@ -822,6 +800,7 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
         }
         topRole={rbac.loggedIn ? rbac.topRole : null}
         username={accountUsername}
+        onBuyMeCoffee={() => setShowTip(true)}
         onShowDisclaimer={() => setShowDisclaimer(true)}
       />
       <ConsoleLayout
@@ -864,7 +843,6 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
               <FeatureDemo
                 tab={activeTab}
                 label={activeAccess.menu?.label || WORKSPACE_TAB_META[activeTab]?.label || ''}
-                roleLabel={requiredRoleLabel(activeAccess.requiredRole || { code: 'vip', name: 'VIP' })}
                 guest={demoAsGuest}
                 onUpgrade={handleDemoUpgrade}
               >
@@ -942,15 +920,14 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
       <ConversionPromptCard prompt={conversionGranted ? conversionPrompt : null} onClose={() => setConversionPrompt(null)} />
       {!conversionPrompt && !cloudSession?.accessToken && !mobileBottomSheetHidden && !accountMenuOpen && activeAccess.status === 'ok' && activeTab !== 'notify' ? <ShareLandingBar /> : null}
       <StepHintHost paused={mobileBottomSheetHidden || autoPromptBusy} demoActive={demoActive} />
-      <MembershipDialog
-        open={showQrModal || membershipAutoOpen}
-        onClose={closeMembership}
-        membership={rbac.membership}
-        reason={showQrModal ? '' : membershipAuto?.reason || ''}
-        displayTier={membershipDisplayTier}
+      <TipDialog
+        open={showTip}
+        onClose={closeTip}
         loggedIn={rbac.loggedIn}
-        onLogin={() => openAccountAuth({ mode: 'login', source: 'membership-info', trigger: activeTab })}
+        supporter={rbac.loggedIn && rbac.roles.some((role) => role.code === 'svip')}
+        onLogin={() => openAccountAuth({ mode: 'login', source: 'tip', trigger: activeTab })}
       />
+      <TipNudge activeTab={activeTab} enabled={rbac.loggedIn && !rbac.roles.some((role) => role.code === 'svip') && !showTip && !accountMenuOpen && activeAccess.status === 'ok' && !demoActive} />
       {showDisclaimer ? (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/60 p-4" role="dialog" aria-modal="true" onClick={() => setShowDisclaimer(false)}>
           <div className="relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>

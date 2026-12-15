@@ -10,10 +10,12 @@ import { RbacMatrixPanel } from './rbac/RbacMatrixPanel.jsx';
 import { RbacMenusPanel } from './rbac/RbacMenusPanel.jsx';
 import { RbacUsersPanel } from './rbac/RbacUsersPanel.jsx';
 import { RbacGuestsPanel } from './rbac/RbacGuestsPanel.jsx';
+import { RbacTipClaimsPanel } from './rbac/RbacTipClaimsPanel.jsx';
 import { ErrorNote, PEOPLE_LIMIT, StatCard } from './rbac/rbacUi.jsx';
 
 export const RBAC_SECTIONS = [
   { key: 'users', label: '用户' },
+  { key: 'tips', label: '打赏申请' },
   { key: 'guests', label: '游客' },
   { key: 'matrix', label: '权限矩阵' },
   { key: 'menus', label: '菜单' },
@@ -45,6 +47,7 @@ export default function AdminRbacExperience() {
   const [error, setError] = useState('');
   const [userStats, setUserStats] = useState({ count: null, privileged: null });
   const [guestCount, setGuestCount] = useState(null);
+  const [tipPending, setTipPending] = useState(null);
   const canGrantAdmin = hasPerm(rbac, 'api:rbac-grant-admin');
 
   const reload = useCallback(async () => {
@@ -67,7 +70,7 @@ export default function AdminRbacExperience() {
     if (query) return;
     // 优先用服务端全量统计（不受列表 limit 截断）；旧后端没有时退回列表本身。
     const fallbackPrivileged = Array.isArray(rows)
-      ? rows.filter((user) => user.roles?.some((role) => role.code !== 'vip' && !role.expired)).length
+      ? rows.filter((user) => user.roles?.some((role) => !role.expired)).length
       : null;
     setUserStats({
       count: Number.isFinite(meta.total) ? meta.total : count,
@@ -96,6 +99,7 @@ export default function AdminRbacExperience() {
   const enabledMenus = data.menus.filter((menu) => menu.enabled).length;
   const counts = {
     users: plain(userStats.count),
+    tips: tipPending ? String(tipPending) : null,
     guests: capped(guestCount),
     matrix: data.roles.length ? String(data.roles.length) : null,
     menus: data.menus.length ? String(data.menus.length) : null,
@@ -115,13 +119,13 @@ export default function AdminRbacExperience() {
           <div>
             <p className="rbac-page__eyebrow">管理控制台 / 访问权限</p>
             <h2 className="rbac-page__title">权限管理</h2>
-            <p className="rbac-page__description">{canGrantAdmin ? '超级管理员：可任命 / 撤销管理员' : '管理员：可管理 VIP / SVIP 等角色，任命管理员需超级管理员'}</p>
+            <p className="rbac-page__description">{canGrantAdmin ? '超级管理员：可任命 / 撤销管理员' : '管理员：可发放支持者徽章，任命管理员需超级管理员'}</p>
           </div>
         </div>
       </header>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="概览">
         <StatCard label="注册用户" value={userStats.count} />
-        <StatCard label="特权用户" value={userStats.privileged} hint="SVIP / 管理员等（不含 VIP）" />
+        <StatCard label="特权用户" value={userStats.privileged} hint="支持者 / 管理员等" />
         <StatCard label="角色" value={data.roles.length || null} hint={data.roles.length ? `${data.roles.filter((role) => role.privileged).length} 个管理员级` : undefined} />
         <StatCard label="菜单" value={data.menus.length || null} hint={data.menus.length ? `${enabledMenus} 个启用` : undefined} />
       </div>
@@ -130,6 +134,10 @@ export default function AdminRbacExperience() {
       {/* 用户列表始终挂载：概览卡的注册 / 特权用户数来自它的首轮加载。 */}
       <div id="panel-users" role="tabpanel" aria-labelledby="tab-users" hidden={section !== 'users'}>
         <RbacUsersPanel roles={data.roles} canGrantAdmin={canGrantAdmin} onChanged={handleChanged} onLoaded={handleUsersLoaded} />
+      </div>
+      {/* 始终挂载：页签上的待核对数量来自它的首轮加载。 */}
+      <div id="panel-tips" role="tabpanel" aria-labelledby="tab-tips" hidden={section !== 'tips'}>
+        <RbacTipClaimsPanel onLoaded={setTipPending} onChanged={handleChanged} />
       </div>
       {show('guests') ? (
         <div id="panel-guests" role="tabpanel" aria-labelledby="tab-guests" hidden={section !== 'guests'}>

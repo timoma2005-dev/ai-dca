@@ -7,7 +7,7 @@ import { maskEmail, normalizeEmail } from '../src/signupEmail.js';
 
 const CLIENT_HASH = 'b'.repeat(64);
 
-describe('signup email + invite landing', () => {
+describe('signup email', () => {
   let db;
   let server;
   let base;
@@ -93,21 +93,12 @@ describe('signup email + invite landing', () => {
     assert.equal(bind.json.maskedEmail, 'ne***@example.com');
   });
 
-  it('exposes invite landing info and per-invitee progress', async () => {
-    const inviter = await registerWithEmail('inviter', 'inviter@example.com', { ip: '3.3.3.3' });
-    const summary = await call('/api/sync/auth/invite', { method: 'GET', token: inviter.json.accessToken });
-    const code = summary.json.code;
-    const check = await call(`/api/sync/auth/invite/check?code=${code.toLowerCase()}`, { method: 'GET' });
-    assert.deepEqual([check.json.valid, check.json.inviter], [true, 'in***']);
-    const invalid = await call('/api/sync/auth/invite/check?code=ZZZZZZ', { method: 'GET' });
-    assert.equal(invalid.json.valid, false);
-    await registerWithEmail('friend', 'friend@example.com', { ip: '4.4.4.4', inviteCode: code });
-    const after = await call('/api/sync/auth/invite', { method: 'GET', token: inviter.json.accessToken });
-    assert.equal(after.json.total, 1);
-    assert.equal(after.json.invitees[0].name, 'fr***');
-    assert.equal(after.json.invitees[0].status, 'rewarded');
-    assert.equal(after.json.rewarded, 1);
-    assert.equal(typeof after.json.invitees[0].activeDays, 'number');
+  it('invite endpoints are gone and inviteCode on register is ignored', async () => {
+    assert.equal((await call('/api/sync/auth/invite/check?code=ABCDEF', { method: 'GET' })).status, 404);
+    const res = await registerWithEmail('friend', 'friend@example.com', { ip: '4.4.4.4', inviteCode: 'ABCDEF' });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.inviteError, undefined);
+    assert.equal((await call('/api/sync/auth/invite', { method: 'GET', token: res.json.accessToken })).status, 404);
   });
 });
 

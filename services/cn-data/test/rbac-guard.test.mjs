@@ -44,7 +44,6 @@ test('guard matches auth service permissions and enforces 403 on shared auth DB'
   });
   const plain = registerUser(authDb, { username: 'plain', clientPasswordHash: CLIENT_HASH });
   const vip = registerUser(authDb, { username: 'vipuser', clientPasswordHash: CLIENT_HASH });
-  // registerUser 已通过注册赠礼自动授予 vip（见 SIGNUP_GIFT）；用 INSERT OR IGNORE 兼容关闭赠礼的环境。
   authDb.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_code, expires_at, granted_by, created_at) VALUES (?, ?, NULL, ?, ?)')
     .run(vip.userId, 'vip', 'test', new Date().toISOString());
   // 一个被剥夺 api:account 的自定义场景：把 user 的 api:account 去掉。

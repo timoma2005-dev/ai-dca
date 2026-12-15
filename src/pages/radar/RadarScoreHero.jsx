@@ -37,7 +37,7 @@ function FundCard({ side, etf, locked }) {
     <div className={cx('min-w-0 rounded-xl px-3 py-2.5 ring-1 sm:px-4 sm:py-3', sell ? 'bg-rose-500/10 ring-rose-300/30' : 'bg-emerald-500/10 ring-emerald-300/30')}>
       <p className={cx('text-[11px] font-semibold', sell ? 'text-rose-200' : 'text-emerald-200')}>{sell ? '卖出' : '买入'}</p>
       {locked ? (
-        <DemoLockedValue className="mt-1 block rounded-lg bg-white/10 px-2 py-1 text-sm text-indigo-100">●●●● 升级查看</DemoLockedValue>
+        <DemoLockedValue className="mt-1 block rounded-lg bg-white/10 px-2 py-1 text-sm text-indigo-100">●●●● 注册查看</DemoLockedValue>
       ) : (
         <>
           <p className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
@@ -129,7 +129,7 @@ export function RadarScoreHero({ data }) {
         <div data-testid="radar-parity" className="relative mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-sky-400/10 px-3 py-2 text-xs leading-5 text-indigo-50 ring-1 ring-sky-300/30">
           <span className="shrink-0 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-bold text-sky-800">平价换基</span>
           {parityLocked ? (
-            <DemoLockedValue className="rounded-lg bg-white/10 px-2 py-0.5 text-indigo-100">●●●● 升级查看</DemoLockedValue>
+            <DemoLockedValue className="rounded-lg bg-white/10 px-2 py-0.5 text-indigo-100">●●●● 注册查看</DemoLockedValue>
           ) : (
             <span className="min-w-0">
               <b>{parity.sellShort}</b> {parity.sell.premium?.toFixed(2)}% → <b>{parity.buyShort}</b> {parity.buy.premium?.toFixed(2)}%

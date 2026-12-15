@@ -1,6 +1,6 @@
-// 授予 VIP / SVIP 后，通知 cn-data 写站内信并按已配置渠道推送（见 services/cn-data/src/notify/roleNotice.js）。
+// 授予支持者徽章（svip）后，通知 cn-data 写站内信并按已配置渠道推送（见 services/cn-data/src/notify/roleNotice.js）。
 // 不阻塞授予本身：失败只记日志。测试环境（node --test）与 AUTH_ROLE_NOTICE=0 时不发。
-const NOTICE_ROLES = new Set(['vip', 'svip']);
+const NOTICE_ROLES = new Set(['svip']);
 
 export function roleNoticeUrl(env = process.env) {
   return `${String(env.CN_DATA_URL || 'http://127.0.0.1:8081').replace(/\/+$/, '')}/internal/role-notice`;

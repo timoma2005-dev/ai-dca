@@ -15,15 +15,15 @@ function authDb(grants = []) {
 }
 
 test('email daily limit: user 10, vip 20, svip 50, admin inherits svip, expired vip falls back', () => {
-  assert.deepEqual(EMAIL_DAILY_LIMITS, { user: 10, vip: 20, svip: 50 });
+  assert.deepEqual(EMAIL_DAILY_LIMITS, { user: 20, vip: 20, svip: 50 });
   const auth = authDb([['v', 'vip'], ['s', 'svip'], ['a', 'admin'], ['old', 'vip', '2000-01-01T00:00:00.000Z'], ['av', 'auction_viewer']]);
   const limit = (id) => emailLimitForRoles(roleClosureFor(auth, id));
-  assert.equal(limit('nobody'), 10);
+  assert.equal(limit('nobody'), 20);
   assert.equal(limit('v'), 20);
   assert.equal(limit('s'), 50);
   assert.equal(limit('a'), 50);
-  assert.equal(limit('old'), 10);
-  assert.equal(limit('av'), 10);
+  assert.equal(limit('old'), 20);
+  assert.equal(limit('av'), 20);
 });
 
 test('email quota counter is per user per day', () => {

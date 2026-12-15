@@ -1,5 +1,5 @@
 /**
- * 份额页 PCF 弹窗「历史」页签（SVIP）：近一年每日总份额、新增、生效申购上限、收盘价、净值、溢价率。
+ * 份额页 PCF 弹窗「历史」页签（需登录）：近一年每日总份额、新增、生效申购上限、收盘价、净值、溢价率。
  * - 权限：useRbac().perms 含 api:etf-history（svip 及以上）或管理员才请求数据；服务端 nginx 再次校验。
  * - 无权限时只渲染本地合成的模糊占位（不含真实数据）+ 开通引导；未登录引导登录。
  * - 图只讲一件事：额度放宽 → 溢价回落，收紧 → 溢价走高。上半溢价率、下半额度阶梯，按段画箭头（limitEpisodes）。
@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Diamond, Download } from 'lucide-react';
 import { useRbac } from '../../app/rbac/useRbac.js';
-import { openAccountAuth, openUpgradeQr } from '../../app/accountAuthEvents.js';
+import { openAccountAuth } from '../../app/accountAuthEvents.js';
 import {
   HISTORY_RANGES,
   canViewEtfHistory,
@@ -434,24 +434,13 @@ function LockedCard({ loggedIn, onClose, mobile }) {
   return (
     <div className="eh-locked">
       <LockedPreview mobile={mobile} />
-      <div className="eh-lockcard" role="group" aria-label="SVIP 专享">
+      <div className="eh-lockcard" role="group" aria-label="登录后查看">
         <div className="eh-lockicon">
           <Diamond size={20} aria-hidden="true" />
         </div>
-        <div className="eh-locktitle">历史份额与溢价 · SVIP 专享</div>
+        <div className="eh-locktitle">历史份额与溢价</div>
         <p>近一年每日份额、新增、申购额度变化与溢价走势，看清每次限购前后溢价怎么变。</p>
-        {loggedIn ? (
-          <button
-            type="button"
-            className="eh-btn"
-            onClick={() => {
-              onClose?.();
-              openUpgradeQr({ source: 'etf-history', role: 'svip' });
-            }}
-          >
-            SVIP 说明
-          </button>
-        ) : (
+        {loggedIn ? null : (
           <button
             type="button"
             className="eh-btn"
@@ -463,7 +452,7 @@ function LockedCard({ loggedIn, onClose, mobile }) {
             登录后查看
           </button>
         )}
-        <div className="eh-locknote">{loggedIn ? '已是 SVIP？重新登录后刷新' : 'SVIP 会员可查看'}</div>
+        <div className="eh-locknote">{loggedIn ? '权限刚更新，刷新页面后即可查看' : '免费注册即可查看'}</div>
       </div>
     </div>
   );

@@ -135,7 +135,7 @@ export default function RadarPaperPanel({ data }) {
           <Seg label="来源" value={source} onChange={(v) => { setSource(v); setShown(PAGE); }} options={[['all', '全部'], ['live', '实时'], ['backfill', '回算']]} />
         </div>
         {demo ? (
-          <div className="px-5 py-8 text-center"><DemoLockedValue className="rounded-lg bg-slate-100 px-3 py-1 text-sm text-slate-500">●●●● 升级查看逐笔记录</DemoLockedValue></div>
+          <div className="px-5 py-8 text-center"><DemoLockedValue className="rounded-lg bg-slate-100 px-3 py-1 text-sm text-slate-500">●●●● 注册查看逐笔记录</DemoLockedValue></div>
         ) : list.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-slate-400">{source === 'live' ? '实时记录从 2026-10-29 起累积，暂时还没有。' : '没有记录。'}</p>
         ) : (

@@ -19,7 +19,8 @@ function applyMigrations(db) {
   const applied = new Set(
     db.prepare('SELECT name FROM schema_migrations').all().map((row) => row.name)
   );
-  const files = ['001-init.sql', '002-rbac.sql', '003-outbox-lease.sql'];
+  // 004–010 是线上手动执行的增量权限调整，不在自动列表里；011 兼容两种库（按现有 vip / svip 权限下放）。
+  const files = ['001-init.sql', '002-rbac.sql', '003-outbox-lease.sql', '011-open-all.sql'];
   for (const file of files) {
     if (applied.has(file)) continue;
     const sql = readFileSync(join(MIGRATIONS_DIR, file), 'utf8');

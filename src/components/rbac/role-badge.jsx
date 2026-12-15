@@ -1,15 +1,14 @@
-import { Crown, Gem, Shield } from 'lucide-react';
+import { Gem, Shield } from 'lucide-react';
 import { roleBadgeFor, roleRingFor } from '../../app/rbac/menuModel.js';
 
 const TONES = {
-  gold: 'bg-amber-400 text-white ring-amber-100',
   violet: 'bg-violet-500 text-white ring-violet-100',
   indigo: 'bg-indigo-600 text-white ring-indigo-100',
 };
 
-const ICONS = { crown: Crown, diamond: Gem, shield: Shield };
+const ICONS = { diamond: Gem, shield: Shield };
 
-/** 头像右下角的最高角色角标：VIP 金色皇冠、SVIP 钻石、管理员盾牌；普通用户不显示。 */
+/** 头像右下角的最高角色角标：支持者钻石、管理员盾牌；普通用户不显示。 */
 export function RoleBadge({ topRole, className = '' }) {
   const badge = roleBadgeFor(topRole);
   if (!badge) return null;
@@ -27,17 +26,11 @@ export function RoleBadge({ topRole, className = '' }) {
 }
 
 const RING_STYLES = {
-  vip: {
-    ring: 'conic-gradient(from 200deg, #f59e0b, #fde68a, #d97706, #fbbf24, #f59e0b)',
-    glow: '0 0 8px rgba(245, 158, 11, 0.45)',
-    chip: 'linear-gradient(90deg, #f59e0b, #d97706)',
-    chipText: 'VIP',
-  },
   svip: {
     ring: 'conic-gradient(from 180deg, #8b5cf6, #ec4899, #f0abfc, #6366f1, #8b5cf6)',
     glow: '0 0 10px rgba(168, 85, 247, 0.45)',
     chip: 'linear-gradient(90deg, #8b5cf6, #ec4899)',
-    chipText: 'SVIP',
+    chipText: '支持者',
     spin: true,
   },
   admin: {
