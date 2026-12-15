@@ -8,7 +8,7 @@ import {
   EmailCodeError,
   checkEmailCode,
   consumeEmailCode,
-  deliverViaResend,
+  deliverVerificationEmail,
   ensureSignupEmailSchema,
   maskEmail,
   sendEmailCode,
@@ -177,7 +177,7 @@ function sendEmailCodeError(res, err) {
   sendJson(res, err.status, { message: err.message, code: 'EMAIL_CODE' });
 }
 
-export function createApp(db, { deliverEmail = deliverViaResend, requireSignupEmail = process.env.AUTH_SIGNUP_EMAIL_REQUIRED === '1' } = {}) {
+export function createApp(db, { deliverEmail = deliverVerificationEmail, requireSignupEmail = process.env.AUTH_SIGNUP_EMAIL_REQUIRED === '1' } = {}) {
   ensureMembershipSchema(db);
   ensureSignupEmailSchema(db);
   return async function handler(req, res) {

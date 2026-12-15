@@ -100,24 +100,82 @@ function assertEmailFree(db, email, userId = '') {
   }
 }
 
-export async function deliverViaResend({ to, code }) {
+const SIGNUP_FROM = 'AI-DCA <notify@freebacktrack.tech>';
+
+function signupText(code) {
+  return `你的 AI-DCA 邮箱验证码是 ${code}，10 分钟内有效。\n\n验证后这个邮箱也会用来接收提醒。如果不是你本人操作，请忽略这封邮件。`;
+}
+
+// 与 cn-data cycleDelivery 同一策略：resend(100/天) 配额耗尽后当日熔断，
+// 自动降级 brevo(300/天)；UTC 日期变化后自动恢复优先 resend。
+const signupProviderExhausted = new Set();
+
+function signupUtcDateKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isSignupQuotaError(message = '') {
+  return /quota|rate.?limit|too many|429/i.test(String(message));
+}
+
+async function sendSignupViaResend({ to, code }) {
   const token = process.env.RESEND_TOKEN || '';
   if (!token) throw new Error('邮件服务未配置');
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      from: 'AI-DCA <notify@freebacktrack.tech>',
+      from: SIGNUP_FROM,
       to: [to],
       subject: `AI-DCA 验证码 ${code}`,
-      text: `你的 AI-DCA 邮箱验证码是 ${code}，10 分钟内有效。\n\n验证后这个邮箱也会用来接收提醒。如果不是你本人操作，请忽略这封邮件。`,
+      text: signupText(code),
     }),
     signal: AbortSignal.timeout(10000),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}`);
 }
 
-export async function sendEmailCode(db, { email, purpose = 'register', userId = '', ip = '', now = Date.now(), deliver = deliverViaResend, rules = EMAIL_CODE_RULES } = {}) {
+async function sendSignupViaBrevo({ to, code }) {
+  const apiKey = process.env.BREVO_API_KEY || '';
+  if (!apiKey) throw new Error('brevo 未配置');
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': apiKey, accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sender: { name: 'AI-DCA', email: 'notify@freebacktrack.tech' },
+      to: [{ email: to }],
+      subject: `AI-DCA 验证码 ${code}`,
+      textContent: signupText(code),
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`Brevo ${res.status}`);
+}
+
+export async function deliverVerificationEmail({ to, code }) {
+  const providers = [
+    { name: 'resend', configured: () => Boolean(process.env.RESEND_TOKEN), send: sendSignupViaResend },
+    { name: 'brevo', configured: () => Boolean(process.env.BREVO_API_KEY), send: sendSignupViaBrevo },
+  ];
+  const failures = [];
+  for (const provider of providers) {
+    if (!provider.configured()) continue;
+    if (signupProviderExhausted.has(`${provider.name}:${signupUtcDateKey()}`)) continue;
+    try {
+      await provider.send({ to, code });
+      return;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      failures.push(`${provider.name}: ${message}`);
+      if (isSignupQuotaError(message)) {
+        signupProviderExhausted.add(`${provider.name}:${signupUtcDateKey()}`);
+      }
+    }
+  }
+  throw new Error(failures.length ? failures.join(' | ') : '无可用邮件通道');
+}
+
+export async function sendEmailCode(db, { email, purpose = 'register', userId = '', ip = '', now = Date.now(), deliver = deliverVerificationEmail, rules = EMAIL_CODE_RULES } = {}) {
   const address = normalizeEmail(email);
   if (!address) throw new EmailCodeError(400, '请输入有效的邮箱地址');
   if (isDisposableEmail(address)) throw new EmailCodeError(400, DISPOSABLE_MESSAGE);
