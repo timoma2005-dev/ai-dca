@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { deviationBars, emptyHint, inLunch, premSummary, quoteRows, shanghaiDay } from './rotatorCharts.js';
+import { deviationBars, emptyHint, inLunch, premSummary, quoteRows, shanghaiDay, shortName } from './rotatorCharts.js';
 import { poolStoreKey } from './rotatorApi.js';
 
 const LAST_KEY = 'aidca.rotator.lastbars.v1';
@@ -47,7 +47,7 @@ export default function DeviationBars(props) {
   return <Bars {...use} lunch={lunch} />;
 }
 
-function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch, auction, closeEnter }) {
+function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch, auction, closeEnter, halted = [] }) {
   const bars = deviationBars(rows);
   if (!bars.length) {
     const [title, sub] = emptyHint();
@@ -70,6 +70,11 @@ function Bars({ rows, quotes, holdings = [], cheapest, enter, at, lunch, auction
       <div className="mt-1 text-xs text-muted-foreground">
         每只只和自己今天的基准溢价比
       </div>
+      {halted.length ? (
+        <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+          {halted.map((h) => shortName(h.name, h.code)).join('、')} 停牌中，已暂时移出，复牌后自动加回
+        </div>
+      ) : null}
       <div className={`mt-3 grid ${GRID} whitespace-nowrap px-1 text-[11px] font-medium sm:text-xs`}>
         <div className="text-muted-foreground">基金</div>
         <div className="text-muted-foreground">现价</div>
