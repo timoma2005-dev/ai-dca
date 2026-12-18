@@ -363,9 +363,62 @@
       @media (max-width:400px) {
         .ntf-chk { grid-template-columns:1fr; }
       }
-    </style>
+        /* v3 视图（仿日内轮动） */
+    body.v3on header.top, body.v3on main.wrap, body.v3on .mbar { display: none !important; }
+    #v3 { --v-bg:#f6f7f9; --v-card:#fff; --v-fg:#0f172a; --v-mu:#64748b; --v-bd:#e5e7eb; --v-m:#f1f5f9; --v-sk:#0369a1; --v-skb:rgba(14,165,233,.13); --v-skbar:#7dd3fc; --v-skl:rgba(12,74,110,.6); --v-og:#c2410c; --v-ogb:rgba(249,115,22,.13); --v-ogbar:#fed7aa; --v-ogl:rgba(124,45,18,.6); --v-am:rgba(254,243,199,.75); --v-red:#dc2626; --v-grn:#059669; --v-z:rgba(14,165,233,.08);
+      max-width:64rem; margin:0 auto; padding:16px 12px 40px; display:flex; flex-direction:column; gap:12px; color:var(--v-fg); font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; font-variant-numeric:tabular-nums; }
+    @media (prefers-color-scheme: dark) { #v3 { --v-bg:#0b0f17; --v-card:#111827; --v-fg:#e5e7eb; --v-mu:#94a3b8; --v-bd:#1f2937; --v-m:#1a2233; --v-sk:#7dd3fc; --v-skb:rgba(14,165,233,.16); --v-skbar:rgba(125,211,252,.75); --v-skl:rgba(186,230,253,.5); --v-og:#fdba74; --v-ogb:rgba(249,115,22,.16); --v-ogbar:rgba(253,186,116,.7); --v-ogl:rgba(254,215,170,.5); --v-am:rgba(245,158,11,.15); --v-red:#f87171; --v-grn:#34d399; --v-z:rgba(14,165,233,.1); } }
+    body.v3on { background:var(--v-bg,#f6f7f9); }
+    @media (prefers-color-scheme: dark) { body.v3on { background:#0b0f17; } }
+    #v3 button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; }
+    #v3 h1 { margin:0; font-size:20px; font-weight:600; }
+    #v3 .v3row { display:flex; align-items:center; gap:8px; } #v3 .v3sb { justify-content:space-between; }
+    #v3 .v3pill { border-radius:999px; padding:1px 8px; font-size:12px; } #v3 .v3pill.ok { background:rgba(16,185,129,.15); color:var(--v-grn); } #v3 .v3pill.bad { background:rgba(220,38,38,.12); color:var(--v-red); }
+    #v3 .v3ph { margin-left:auto; font-size:12px; color:var(--v-mu); background:var(--v-m); border-radius:999px; padding:2px 10px; }
+    #v3 .v3sub { font-size:12px; color:var(--v-mu); margin-top:4px; } #v3 .v3dis { font-size:11px; color:var(--v-mu); opacity:.7; }
+    #v3 .v3card { background:var(--v-card); border:1px solid var(--v-bd); border-radius:12px; } #v3 .v3pad { padding:12px; }
+    #v3 .hot { color:var(--v-fg); border-color:rgba(249,115,22,.5); background:var(--v-ogb); }
+    #v3 .v3fold { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:9px 12px; }
+    #v3 .v3fold b { flex-shrink:0; font-weight:500; } #v3 .v3fold span { color:var(--v-mu); min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    #v3 .v3fold i { margin-left:auto; font-style:normal; font-size:12px; color:var(--v-mu); flex-shrink:0; }
+    #v3 .v3hold { color:var(--v-fg) !important; } #v3 .v3hold em { font-style:normal; font-weight:600; color:var(--v-sk); background:var(--v-skb); border-radius:6px; padding:1px 6px; } #v3 .v3hold u { text-decoration:none; color:#b45309; }
+    #v3 .v3x { font-size:12px; color:var(--v-mu); }
+    #v3 .v3tabs { display:flex; gap:4px; background:var(--v-m); border-radius:10px; padding:4px; }
+    #v3 .v3tabs button { flex:1; border-radius:7px; padding:6px 4px; color:var(--v-mu); } #v3 .v3tabs button.on { background:var(--v-card); color:var(--v-fg); font-weight:500; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+    #v3 .v3tag { font-size:11px; background:var(--v-m); color:var(--v-mu); border-radius:4px; padding:0 6px; }
+    #v3 .v3big { font-size:16px; font-weight:600; margin-top:2px; } #v3 .hot .v3big { color:var(--v-og); }
+    #v3 .v3steps { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+    #v3 .v3steps div { border:1px solid var(--v-bd); border-radius:10px; padding:6px 8px; font-weight:600; white-space:nowrap; } #v3 .v3steps small { display:block; font-size:11px; font-weight:400; color:var(--v-mu); }
+    #v3 .v3steps .done { opacity:.5; } #v3 .v3steps .now { border-color:rgba(249,115,22,.55); background:var(--v-ogb); color:var(--v-og); }
+    #v3 .v3prog { height:6px; border-radius:3px; background:var(--v-m); margin-top:10px; overflow:hidden; } #v3 .v3prog i { display:block; height:100%; background:#f97316; border-radius:3px; }
+    #v3 .v3ticks { display:flex; justify-content:space-between; font-size:10px; color:var(--v-mu); margin-top:3px; }
+    #v3 .v3g { display:grid; grid-template-columns:4.6rem 3rem 3.4rem 1fr 1fr; align-items:center; white-space:nowrap; }
+    @media (min-width:640px) { #v3 .v3g { grid-template-columns:6rem 3.6rem 4rem 1fr 1fr; } #v3 { padding:24px 16px 48px; gap:16px; } }
+    #v3 .v3gh { font-size:11px; color:var(--v-mu); padding:0 4px; margin-top:10px; } #v3 .sk { color:var(--v-sk); padding-right:4px; } #v3 .og { color:var(--v-og); padding-left:4px; }
+    #v3 .v3list { display:flex; flex-direction:column; gap:2px; margin-top:2px; }
+    #v3 .v3br { border-radius:6px; padding:3px 4px; cursor:pointer; } #v3 .v3br.held { background:var(--v-skb); } #v3 .v3br.pick { background:var(--v-am); }
+    #v3 .v3nm { overflow:hidden; text-overflow:ellipsis; } #v3 .pick .v3nm, #v3 .held .v3nm { font-weight:600; }
+    #v3 .v3nm small { display:block; height:14px; font-size:10px; line-height:14px; }
+    #v3 .v3t { display:inline-block; border-radius:4px; padding:0 3px; margin-right:2px; line-height:13px; background:var(--v-m); color:var(--v-mu); font-weight:400; }
+    #v3 .v3t.o { background:var(--v-ogb); color:var(--v-og); } #v3 .v3t.w { text-decoration:line-through; background:none; } #v3 .v3t.s { background:var(--v-skb); color:var(--v-sk); } #v3 .v3t.r { background:rgba(220,38,38,.12); color:var(--v-red); }
+    #v3 .v3l { position:relative; display:flex; align-items:center; justify-content:flex-end; gap:4px; height:22px; padding-right:2px; border-right:1px solid var(--v-fg); }
+    #v3 .v3r { position:relative; display:flex; align-items:center; gap:4px; height:22px; padding-left:2px; }
+    #v3 .v3z { position:absolute; top:-3px; bottom:-3px; background:var(--v-z); border-left:1px dashed var(--v-skl); border-right:1px dashed var(--v-skl); pointer-events:none; }
+    #v3 .v3hl { position:absolute; top:-3px; bottom:-3px; border-left:1.5px dashed var(--v-og); pointer-events:none; }
+    #v3 .v3bl { height:14px; border-radius:2px; background:var(--v-skbar); border:1px solid var(--v-skl); position:relative; }
+    #v3 .v3bo { height:14px; border-radius:2px; background:var(--v-ogbar); border:1px solid var(--v-ogl); position:relative; }
+    #v3 .xs { font-size:12px; } #v3 .mu { color:var(--v-mu); } #v3 .bd { font-weight:600; } #v3 .am { color:#b45309; margin-top:2px; }
+    #v3 .up { color:var(--v-red); } #v3 .dn { color:var(--v-grn); } #v3 .r { text-align:right; }
+    #v3 .v3leg { display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; font-size:11px; color:var(--v-mu); }
+    #v3 .v3leg i { display:inline-block; width:10px; height:10px; vertical-align:-1px; margin-right:3px; } #v3 .lz { background:var(--v-z); border:1px dashed var(--v-skl); } #v3 .v3leg i.lh { border-left:2px dashed var(--v-og); width:0; height:10px; }
+    #v3 .v3sum { margin-top:10px; border-radius:10px; background:var(--v-am); padding:8px 12px; line-height:1.75; } #v3 .go { color:var(--v-og); }
+    #v3 .v3lr { display:grid; grid-template-columns:1fr 4rem 4rem 4.2rem; align-items:center; padding:4px; border-radius:6px; white-space:nowrap; cursor:pointer; }
+    #v3 .v3lr.pick { background:var(--v-am); font-weight:600; } #v3 .v3lr.held { background:var(--v-skb); } #v3 .v3lh { font-size:11px; color:var(--v-mu); margin-top:8px; cursor:default; }
+    #v3 .v3empty { text-align:center; padding:32px 12px; }
+</style>
   </head>
-    <body>
+    <body class="v3on">
+<div id="v3"></div>
     <header class="top">
       <div class="top-in">
         <div class="logo">纳指轮动</div>
@@ -1407,6 +1460,92 @@
           return inZone(r) ? "#16a34a" : v < -S.lo ? "#86efac" : r.held ? "#2563eb" : v >= S.trig ? "#e5484d" : "#94a3b8";
         }
 
+        /* ---------- v3 视图（2026-12-18）：仿日内轮动的版式，数据与判断沿用上面的 rows()/decide()，弹层沿用 ov-* ---------- */
+        var V3 = { fold: {} };
+        function v3e(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+        function v3p(v, d) { if (v == null || !isFinite(v)) return "—"; return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d == null ? 2 : d); }
+        function v3c(v) { return v > 0 ? "up" : v < 0 ? "dn" : "mu"; }
+        function v3Fold(k, title, sum, body, hot, auto) {
+          var open = V3.fold[k] != null ? V3.fold[k] : !!auto;
+          if (!open) return '<div class="v3card"><button class="v3fold" data-fold="' + k + '"><b>' + title + '</b><span>' + sum + '</span><i>展开 ▾</i></button></div>';
+          return '<div class="v3card v3pad' + (hot ? " hot" : "") + '"><div class="v3row v3sb"><b>' + title + '</b><button class="v3x" data-fold="' + k + '">收起 ▴</button></div>' + body + "</div>";
+        }
+        function v3Render(V) {
+          var root = $("v3"); if (!root || !V) return;
+          var list = V.list, act = V.act, b = V.b, t = secs(b), wk = weekday(b), live = inWin(b);
+          var np = nqPct(), held = list.filter(function (r) { return r.held; });
+          var stale = S.nqStale || S.etfStale;
+          var h = '<div class="v3head"><div class="v3row"><h1>竞价看板</h1><span class="v3pill ' + (stale ? "bad" : "ok") + '">' + (stale ? "数据源异常" : "数据正常") + '</span><span class="v3ph">' + v3e($("phase").textContent) + '</span></div>' +
+            '<div class="v3sub">NQ00Y ' + (np == null ? "—" : v3p(np * 100) + "%") + " · 更新 " + v3e($("updated").textContent) + '</div><div class="v3dis">仅供参考，不构成投资建议</div></div>';
+          // 持仓
+          h += '<div class="v3card"><button class="v3fold" data-ov3="set"><span class="v3hold">我拿着 ' + (held.length ? held.map(function (r) { return '<em>' + v3e(r.name) + "</em>"; }).join(" ") : '<u>未设置</u>') + ' · 金额 <b>' + Math.round(SIM.amt / 1e4 * 10) / 10 + '</b> 万</span><i>修改 ▾</i></button></div>';
+          // 页签
+          h += '<div class="v3tabs"><button class="on">实时偏离</button><button data-ov3="sim">模拟切换</button><button data-ov3="paper">纸面记录</button><button data-ov3="rule">规则</button></div>';
+          // 现在
+          var hot = act.st === "ready";
+          var steps = "";
+          if (IS_SUPER) {
+            var si = !wk || t < 34200 ? 0 : t < 37800 ? 1 : t < 52800 ? 2 : t < 54000 ? 3 : 0;
+            var S3 = [["09:30", "① 卖出"], ["10:30", "② 买回"], ["14:50", "③ 换仓过夜"]];
+            steps = '<div class="v3steps">' + S3.map(function (s, i) { return '<div class="' + (si > i + 1 ? "done" : si === i + 1 ? "now" : "") + '"><small>' + s[0] + "</small>" + s[1] + "</div>"; }).join("") + "</div>";
+            var pr = !wk || t < 33300 ? 0 : t >= 54000 ? 100 : (t - 33300) / (54000 - 33300) * 100;
+            steps += '<div class="v3prog"><i style="width:' + pr.toFixed(1) + '%"></i></div><div class="v3ticks"><span>09:15</span><span>11:30|13:00</span><span>15:00</span></div>';
+          }
+          h += '<div class="v3card v3pad' + (hot ? " hot" : "") + '"><div class="v3row v3sb"><b>现在</b><span class="v3tag">' + v3e(ST_TXT[act.st] || "") + '</span></div><div class="v3big">' + v3e(plain(act.h) || "—") + "</div>" + steps + "</div>";
+          // 偏离条形图
+          var bars = list.filter(function (r) { return r.dev != null && !r.halt && r.code !== "161130"; }).sort(function (x, y) { return x.dev - y.dev; });
+          var halted = list.filter(function (r) { return r.halt && r.code !== "161130"; });
+          if (bars.length) {
+            var mx = Math.max(0.6, S.lo + 0.1, S.trig + 0.1); bars.forEach(function (r) { mx = Math.max(mx, Math.abs(r.dev)); });
+            var W = function (v) { return Math.max(Math.abs(v) / mx * 62, 2).toFixed(1) + "%"; };
+            var zL = (S.lo / mx * 62).toFixed(1), zR = (S.thr / mx * 62).toFixed(1), hp = (S.trig / mx * 62).toFixed(1);
+            var dip = act.dip;
+            var rowsH = bars.map(function (r) {
+              var isP = dip && dip.code === r.code, isH = r.held, rp = revP(r), q = S.quota[r.code];
+              var tags = (rp != null ? '<span class="v3t ' + (rp >= 70 ? "o" : rp < 50 ? "w" : "") + '">回归' + revTier(rp) + "</span>" : "") + (q && (q.k === "relax" || q.k === "tight" || q.k === "closed") ? '<span class="v3t ' + (q.k === "relax" ? "s" : "r") + '">' + v3e(q.t) + "</span>" : "");
+              var pctV = r.pct == null ? null : r.pct * 100;
+              return '<div class="v3g v3br' + (isP ? " pick" : isH ? " held" : "") + '" data-code="' + r.code + '"><div class="v3nm">' + v3e(r.name) + "<small>" + tags + '</small></div><div class="mu xs">' + (r.price ? r.price.toFixed(3) : "—") + '</div><div class="xs ' + v3c(pctV) + '">' + (pctV == null ? "—" : v3p(pctV) + "%") + "</div>" +
+                '<div class="v3l"><span class="v3z" style="right:' + zR + "%;width:" + (zL - zR).toFixed(1) + '%"></span>' + (r.dev < 0 ? '<span class="xs' + (isP ? " bd" : "") + '">' + v3p(r.dev) + '</span><span class="v3bl" style="width:' + W(r.dev) + '"></span>' : isH ? '<span class="xs bd">我拿着 →</span>' : "") + "</div>" +
+                '<div class="v3r"><span class="v3hl" style="left:' + hp + '%"></span>' + (r.dev >= 0 ? '<span class="v3bo" style="width:' + W(r.dev) + '"></span><span class="xs' + (isH ? " bd" : "") + '">' + v3p(r.dev) + "</span>" : isP ? '<span class="xs bd">← 候选</span>' : isH ? '<span class="xs bd">← 我拿着</span>' : "") + "</div></div>";
+            }).join("");
+            var sum = "";
+            if (dip) sum += "<div>候选：<b>" + v3e(dip.name) + "</b> " + v3p(dip.dev) + "</div>";
+            held.forEach(function (x) {
+              if (x.dev == null || x.halt) return;
+              if (dip && dip.code !== x.code) { var g = x.dev - dip.dev; sum += "<div>" + v3e(x.name) + (g >= 0 ? " 高 <b>" : " 低 <b>") + Math.abs(g).toFixed(2) + "</b> → " + (x.dev >= S.trig ? '<b class="go">换</b>' : "不换") + "</div>"; }
+              else if (dip) {} else sum += "<div>" + v3e(x.name) + " 偏离 <b>" + v3p(x.dev) + "</b> → " + (x.dev >= S.trig ? "已达高偏离线" : "不换") + "</div>";
+            });
+            h += '<div class="v3card v3pad"><div><b>相对 NQ00Y 偏离</b></div>' + (halted.length ? '<div class="xs am">' + halted.map(function (r) { return v3e(r.name); }).join("、") + " 停牌" + (t < 37800 ? "到 10:30" : "") + "</div>" : "") +
+              '<div class="v3g v3gh"><div>基金</div><div>现价</div><div>涨跌</div><div class="sk" style="text-align:right">← 偏低</div><div class="og">偏高 →</div></div><div class="v3list">' + rowsH + "</div>" +
+              '<div class="v3leg"><span><i class="lz"></i>低偏离区 ' + v3e(zoneTxt()) + '</span><span><span style="display:inline-block;width:0;height:10px;border-left:2px dashed var(--v-og);margin-right:4px;vertical-align:-1px"></span>高偏离线 +' + S.trig + "</span></div>" + (sum ? '<div class="v3sum">' + sum + "</div>" : "") + "</div>";
+          } else {
+            h += '<div class="v3card v3pad v3empty"><b>' + (live ? "等行情" : "非交易时段") + '</b><div class="xs mu">偏离在交易日 09:15–15:00 显示</div></div>';
+          }
+          // 过夜选择（与原「过夜」页签同权限）
+          if (IS_SUPER) {
+            var etf = list.filter(function (r) { return r.code !== "161130" && !r.halt && r.prem != null; }).sort(function (x, y) { return x.prem - y.prem; });
+            var lof = list.filter(function (r) { return r.code === "161130"; })[0];
+            var useE = etf[0] && etf[0].prem < S.cycThr, pick = useE ? etf[0] : lof;
+            var head = pick ? "过夜拿 " + pick.name + " " + pick.code : "—";
+            var pl = [lof].concat(etf.slice(0, 4)).filter(Boolean).map(function (r) {
+              var pctV = r.pct == null ? null : r.pct * 100;
+              return '<div class="v3lr' + (pick && r.code === pick.code ? " pick" : "") + (r.held ? " held" : "") + '" data-code="' + r.code + '"><div>' + v3e(r.name) + ' <small class="mu">' + r.code + "</small></div><div class=\"r xs mu\">" + (r.price ? r.price.toFixed(3) : "—") + '</div><div class="r xs ' + v3c(pctV) + '">' + (pctV == null ? "—" : v3p(pctV) + "%") + '</div><div class="r xs bd">' + (r.prem == null ? "—" : r.prem.toFixed(2) + "%") + "</div></div>";
+            }).join("");
+            var body = '<div class="v3big' + (t >= 52800 && wk ? " og" : "") + '">' + v3e(head) + '</div><div class="xs mu">ETF 最低溢价 ' + (etf[0] ? etf[0].prem.toFixed(2) + "%" : "—") + "，过夜溢价线 " + S.cycThr + '%</div><div class="v3lr v3lh"><div>基金</div><div class="r">现价</div><div class="r">涨跌</div><div class="r">溢价</div></div>' + pl;
+            h += v3Fold("night", "过夜选择", v3e(head), body, wk && t >= 52800, wk && t >= 52800 && t < 54000);
+          }
+          // 标普参照
+          var R = S.spR || {};
+          if (R && R.sp != null) h += v3Fold("sp", "标普参照", R.block || R.devBlock ? "整体性偏离，暂缓" : "在容差内，不影响", spHtml(R, "dev") || "", false, false);
+          root.innerHTML = h;
+        }
+        document.addEventListener("click", function (ev) {
+          var t = ev.target; if (!t || !t.closest || !t.closest("#v3")) return;
+          var f = t.closest("[data-fold]"); if (f) { var k = f.getAttribute("data-fold"); var o = $("v3").querySelector('.v3fold[data-fold="' + k + '"]'); V3.fold[k] = !!o; v3Render(S.v3); return; }
+          var o3 = t.closest("[data-ov3]"); if (o3) { var w = o3.getAttribute("data-ov3"); if (w === "set") ovOpen("set", "a"); else if (w === "sim") ovOpen("tools", "sim"); else if (w === "paper") ovOpen("tools", "p"); else ovOpen("info", "rule"); return; }
+          var c = t.closest("[data-code]"); if (c) detOpen(c.getAttribute("data-code"));
+        });
+
         function renderETF() {
           var b = bj(), t = secs(b), auction = weekday(b) && t >= 33300 && t < 34200, ph = phase(b);
                     $("h-pct").textContent = auction ? "竞价涨跌" : "涨跌";
@@ -1441,7 +1580,7 @@
 
           $("act-h").innerHTML = act.h; $("act-p").innerHTML = act.p; $("act-flow").innerHTML = act.flow; $("act-sp").innerHTML = S.spR && S.spR.devWin ? spHtml(S.spR, "dev") : ""; if (document.activeElement !== $("act-amt")) $("act-amt").value = SIM.amt;
           heroExtra(act, list, b);
-          S.lastAll = cycV ? all0 : list;
+          S.lastAll = cycV ? all0 : list; S.v3 = { list: cycV ? all0 : list, act: act, b: b }; try { v3Render(S.v3); } catch (e) { console.error(e); }
           $("act-step").textContent = stepTxt(b);
           $("act-rule").innerHTML = "<span>高偏离线 +" + S.trig + "</span><span>低偏离区 " + zoneTxt() + "</span><span>停牌不参与比较</span>";
 
