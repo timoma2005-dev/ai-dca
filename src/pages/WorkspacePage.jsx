@@ -47,6 +47,7 @@ const AdminRadarExperience = lazy(() => import('./AdminRadarExperience.jsx').the
 const AdminAuctionExperience = lazy(() => import('./AdminAuctionExperience.jsx'));
 const AdminRotatorExperience = lazy(() => import('./AdminRotatorExperience.jsx'));
 const AdminHongliExperience = lazy(() => import('./AdminHongliExperience.jsx'));
+const AdminPullbackExperience = lazy(() => import('./AdminPullbackExperience.jsx'));
 const SharesExperience = lazy(() => import('./SharesExperience.jsx'));
 const AdminRbacExperience = lazy(() => import('./AdminRbacExperience.jsx'));
 const GlobalSearch = lazy(() => import('../components/global-search.jsx').then((m) => ({ default: m.GlobalSearch })));
@@ -95,6 +96,7 @@ const WORKSPACE_TITLES = {
   adminAuction: '竞价看板',
   adminRotator: '日内轮动',
   adminHongli: '红利低波',
+  adminPullback: '回调助手',
   adminRbac: '权限管理'
 };
 
@@ -778,6 +780,8 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
         return <AdminRotatorExperience />;
       case 'adminHongli':
         return <AdminHongliExperience />;
+      case 'adminPullback':
+        return <AdminPullbackExperience />;
       case 'adminRbac':
         return <AdminRbacExperience />;
       case 'holdings':

@@ -7,7 +7,7 @@ export const DEFAULT_WORKSPACE_TAB = 'home';
 export const PRIMARY_TAB_ORDER = ['home', 'markets', 'shares', 'holdings', 'fundSwitch', 'notify', 'articles', 'dataRepair'];
 // 2026-12-01：数据修复挪进账号菜单，不在主导航里显示。
 const NAV_HIDDEN_TABS = new Set(['dataRepair']);
-export const ADMIN_TAB_ORDER = ['adminRadar', 'adminAuction', 'adminRotator', 'adminHongli', 'adminRbac'];
+export const ADMIN_TAB_ORDER = ['adminRadar', 'adminAuction', 'adminRotator', 'adminHongli', 'adminPullback', 'adminRbac'];
 
 export const PRIMARY_TAB_META = {
   home: { label: '首页', hrefKey: 'home' },
@@ -22,6 +22,7 @@ export const PRIMARY_TAB_META = {
   adminAuction: { label: '竞价看板', hrefKey: 'adminAuction', adminOnly: true },
   adminRotator: { label: '日内轮动', hrefKey: 'adminRotator', adminOnly: true },
   adminHongli: { label: '红利低波', hrefKey: 'adminHongli', adminOnly: true },
+  adminPullback: { label: '回调助手', hrefKey: 'adminPullback', adminOnly: true },
   adminRbac: { label: '权限管理', hrefKey: 'adminRbac', adminOnly: true }
 };
 
@@ -54,6 +55,7 @@ export function createPageLinks({ inPagesDir = false } = {}) {
     adminAuction: `${homeHref}?tab=adminAuction`,
     adminRotator: `${homeHref}?tab=adminRotator`,
     adminHongli: `${homeHref}?tab=adminHongli`,
+    adminPullback: `${homeHref}?tab=adminPullback`,
     adminRbac: `${homeHref}?tab=adminRbac`,
     accumEdit: homeHref,
     addLevel: homeHref,

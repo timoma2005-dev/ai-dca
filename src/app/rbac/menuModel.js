@@ -27,6 +27,7 @@ const SEED_MENUS = [
   ['adminAuction', '竞价看板', 'Gavel', 'admin', 130, '纳指期指与 ETF 竞价行情'],
   ['adminRotator', '日内轮动', 'Repeat', 'admin', 135, '纳指 ETF 溢价偏离轮动（腾讯源实时）'],
   ['adminHongli', '红利低波', 'CandlestickChart', 'admin', 136, '红利低波全收益指数年线偏离看板与回测'],
+  ['adminPullback', '回调助手', 'TrendingDown', 'admin', 137, '美股回调看板：恐贪、波动、估值与分批加仓'],
   ['adminRbac', '权限管理', 'ShieldCheck', 'admin', 140, '用户角色、菜单权限与审计日志'],
 ];
 
@@ -34,7 +35,7 @@ export const RBAC_MANAGED_TABS = new Set(SEED_MENUS.map(([key]) => key));
 
 // 2026-12-15：全部功能对登录用户开放（services/auth/migrations/011-open-all.sql），不再有 VIP / SVIP 门槛；
 // svip 角色只是「支持者」徽章。登录用户只剩管理功能锁着；游客可看首页 / 行情 / 文章 / 持仓 / 数据修复，其余需登录。
-const USER_LOCKED = { adminHongli: 'superadmin' };
+const USER_LOCKED = { adminHongli: 'superadmin', adminPullback: 'superadmin' };
 
 const GUEST_OPEN = new Set(['home', 'markets', 'articles', 'holdings', 'dataRepair']);
 const GUEST_LOCKED = new Set(['shares', 'fundSwitch', 'notify']);
