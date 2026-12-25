@@ -372,6 +372,18 @@ const FULL_DAY = [
   '单个证券账户当天累计可赎回的基金份额上限：600000份'
 ];
 
+test('深交所禁止申购时保留数值限额，赎回状态独立判断', () => {
+  for (const [raw, expected] of [['禁止', false], ['允许', true], ['—', null]]) {
+    const day = FULL_DAY.map((line) => line
+      .replace('是否开放申购：允许', '是否开放申购：禁止')
+      .replace('是否开放赎回：是', '是否开放赎回：' + raw));
+    const parsed = parseEtfPcf(synthPcf({ day }), { code: '159941', date: '2026-10-13' });
+    assert.equal(parsed.subscriptionAllowed, false);
+    assert.equal(parsed.redemptionAllowed, expected);
+    assert.equal(parsed.netSubscribeLimitShares, 1300000);
+  }
+});
+
 test('变体：LF、BOM、全角冒号、千分位、0、不设上限、横线、负现金、暂停、未知字段保留', () => {
   const day = FULL_DAY.slice();
   day[3] = '是否开放申购：暂停'; // 暂停 → false

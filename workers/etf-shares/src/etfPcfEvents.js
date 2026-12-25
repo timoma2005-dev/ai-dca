@@ -865,6 +865,21 @@ async function runStage({
       new Promise((resolve) => setTimeout(() => resolve([]), Math.max(1, deadline - Date.now() - 3000)))
     ]);
     // 当日与上一交易日的限额（含单账户限额），用于 limitChanges 环比。
+    const projectionLimit = (code, limitDay, cached) => ({
+      code,
+      date: limitDay,
+      ...normalizeCreationStatus(cached),
+      net: { kind: cached.netSubscribeLimitKind, shares: cached.netSubscribeLimitShares },
+      total: { kind: cached.totalSubscribeLimitKind, shares: cached.totalSubscribeLimitShares },
+      accountNet: { kind: cached.accountNetSubscribeLimitKind, shares: cached.accountNetSubscribeLimitShares },
+      accountTotal: {
+        kind: cached.accountTotalSubscribeLimitKind,
+        shares: cached.accountTotalSubscribeLimitShares
+      },
+      creationUnitShares: Number.isSafeInteger(cached.creationRedemptionUnitShares)
+        ? cached.creationRedemptionUnitShares
+        : null
+    });
     const limitDayCache = new Map();
     const readLimitDay = async (limitDay) => {
       if (!limitDay) return [];
@@ -888,21 +903,7 @@ async function runStage({
                 now: at
               }).ok;
           if (!ok) return null;
-          return {
-            code,
-            date: limitDay,
-            ...normalizeCreationStatus(cached),
-            net: { kind: cached.netSubscribeLimitKind, shares: cached.netSubscribeLimitShares },
-            total: { kind: cached.totalSubscribeLimitKind, shares: cached.totalSubscribeLimitShares },
-            accountNet: { kind: cached.accountNetSubscribeLimitKind, shares: cached.accountNetSubscribeLimitShares },
-            accountTotal: {
-              kind: cached.accountTotalSubscribeLimitKind,
-              shares: cached.accountTotalSubscribeLimitShares
-            },
-            creationUnitShares: Number.isSafeInteger(cached.creationRedemptionUnitShares)
-              ? cached.creationRedemptionUnitShares
-              : null
-          };
+          return projectionLimit(code, limitDay, cached);
         } catch (e) {
           if (e?.message === 'timeout') throw e;
           return null;
@@ -957,7 +958,8 @@ async function runStage({
           for (const row2 of todayLimits) datedLimits.set(row2.code, row2);
           for (const code of TARGET_CODES) {
             const existing = datedLimits.get(code);
-            if (existing?.subscriptionAllowed != null && known(existing.total)) continue;            const sse = code.startsWith('513');
+            if (existing?.subscriptionAllowed != null && known(existing.total)) continue;
+            const sse = code.startsWith('513');
             // 限额取快照产出当日（date）的最新 PCF，而非快照日期（d）的
             const raw = await read(sse ? buildSsePcfCacheKey(code, date) : buildEtfPcfCacheKey(code, date), 'projection');
             if (!raw) continue;
@@ -967,16 +969,7 @@ async function runStage({
                 ? validateSsePcfCachedData
                 : validateEtfPcfCachedData;
               if (validate(cached, { code, date, now: new Date(scheduledTime) }).ok) {
-                datedLimits.set(code, {
-                  code,
-                  date,
-                  ...normalizeCreationStatus(cached),
-                  net: { kind: cached.netSubscribeLimitKind, shares: cached.netSubscribeLimitShares },
-                  total: { kind: cached.totalSubscribeLimitKind, shares: cached.totalSubscribeLimitShares },
-                  creationUnitShares: Number.isSafeInteger(cached.creationRedemptionUnitShares)
-                    ? cached.creationRedemptionUnitShares
-                    : null
-                });
+                datedLimits.set(code, projectionLimit(code, date, cached));
               }
             } catch {
               /* 无效缓存不提供申赎状态 */

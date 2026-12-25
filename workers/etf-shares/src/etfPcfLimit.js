@@ -228,11 +228,11 @@ function parseCreationUnitValue(rawValue) {
   return { invalid: true };
 }
 
-// 允许/是/开放/正常 → true；不允许/否/暂停/停止/关闭 → false；明确空值或未知文本 → null。
+// 允许/是/开放/正常 → true；禁止/不允许/否/暂停/停止/关闭 → false；明确空值或未知文本 → null。
 function parseAllowedValue(rawValue) {
   const s = String(rawValue == null ? '' : rawValue).trim();
   if (s === '允许' || s === '是' || s === '开放' || s === '正常') return { value: true };
-  if (s === '不允许' || s === '否' || s === '暂停' || s === '停止' || s === '关闭') return { value: false };
+  if (s === '禁止' || s === '不允许' || s === '否' || s === '暂停' || s === '停止' || s === '关闭') return { value: false };
   if (!s || PCF_UNKNOWN_VALUE_PATTERN.test(s)) return { value: null };
   return { invalid: true };
 }
