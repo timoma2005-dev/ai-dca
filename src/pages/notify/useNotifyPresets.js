@@ -4,7 +4,6 @@ import { readLedgerState } from '../../app/holdingsLedger.js';
 import { readHoldingAlerts, readMarketAlerts } from '../../app/alertRules.js';
 import { showActionToast } from '../../app/toast.js';
 import { trackActionResult, trackFeatureEvent } from '../../app/analytics.js';
-import { loadEveningDigestRule, saveEveningDigestRule } from '../../app/notifySync.js';
 import {
   buildPresetAlerts,
   collectManualAlertTypes,
@@ -83,15 +82,6 @@ export function useNotifyPresets({
         trackActionResult('notify', 'preset_toggle', 'success', { ...notifyMeta(), presetId, nextEnabled });
         return;
       }
-      if (presetId === 'digest') {
-        // 盘后日报以服务端 evening-digest-rule 为准（默认开启，这里只在用户操作时写显式状态）
-        await saveEveningDigestRule(nextEnabled);
-        setDigestRule({ enabled: nextEnabled });
-        updatePresetState('digest', { enabled: nextEnabled });
-        showActionToast(nextEnabled ? '已开启「盘后日报」' : '已关闭「盘后日报」', 'success');
-        trackActionResult('notify', 'preset_toggle', 'success', { ...notifyMeta(), presetId, nextEnabled });
-        return;
-      }
       if (isPresetAlertId(presetId)) {
         const { presetAlerts, threshold } = await applyAlertPreset(presetId, nextEnabled, thresholdOverride);
         updatePresetState(presetId, { enabled: nextEnabled, threshold });
@@ -157,22 +147,10 @@ export function useNotifyPresets({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn]);
 
-  // 盘后日报以服务端规则为准：默认开启，显式关闭才停发。
-  const [digestRule, setDigestRule] = useState(null);
-  useEffect(() => {
-    if (!isLoggedIn) return undefined;
-    let alive = true;
-    loadEveningDigestRule()
-      .then((rule) => { if (alive) setDigestRule({ enabled: rule?.enabled !== false }); })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, [isLoggedIn]);
-
   // 每日收盘汇总以服务端 holdingsRule 为准
   const presetViewState = {
     ...notifyPresets,
     daily: { ...notifyPresets.daily, enabled: Boolean(holdingsRule?.enabled) },
-    digest: { ...notifyPresets.digest, enabled: digestRule ? digestRule.enabled : true },
   };
 
   const presetHoldingsCount = useMemo(() => {

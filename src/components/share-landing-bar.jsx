@@ -36,7 +36,7 @@ export function ShareLandingBar() {
         </span>
         <div className="min-w-0 flex-1 text-xs leading-5 text-slate-600">
           <b className="block text-sm text-slate-950">溢价到低位时提醒你</b>
-          每个交易日开盘前收日报，免费
+          免费注册，溢价低位、换基机会实时推送
         </div>
         <button
           type="button"

@@ -16,17 +16,17 @@ test('each fund page has a searchable title, description, canonical and share ca
   assert.doesNotMatch(html, /href="\/fund\/513100.html">513100/, 'does not list itself among peers');
 });
 
-test('sitemap lists the home page, the daily report and every fund page', () => {
+test('sitemap lists the home page and every fund page', () => {
   const funds = fundSeoFunds();
   const xml = buildSitemapXml(funds, '2026-11-26');
-  assert.match(xml, new RegExp(`<loc>${SITE_ORIGIN}/daily.html</loc>`));
+  assert.doesNotMatch(xml, /daily\.html/);
   for (const fund of funds) assert.ok(xml.includes(`${SITE_ORIGIN}/fund/${fund.code}.html`), fund.code);
   assert.ok(funds.length >= 15);
 });
 
 test('robots.txt points to the sitemap and entry pages carry description + og tags', () => {
   assert.match(fs.readFileSync('public/robots.txt', 'utf8'), /Sitemap: https:\/\/fast\.freebacktrack\.tech\/sitemap\.xml/);
-  for (const file of ['index.html', 'home.html', 'daily.html']) {
+  for (const file of ['index.html', 'home.html']) {
     const html = fs.readFileSync(file, 'utf8');
     assert.match(html, /<meta name="description" content="[^"]+"/, file);
     assert.match(html, /<meta property="og:image" content="https:\/\/fast\.freebacktrack\.tech\/og-cover\.png"/, file);

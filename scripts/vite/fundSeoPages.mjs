@@ -83,7 +83,7 @@ export function buildFundPageHtml(fund, funds = fundSeoFunds()) {
   <div class="card">
     <h2>什么是 QDII ETF 溢价</h2>
     <p>${esc(name)}投资海外市场，受外汇额度限制经常暂停申购，场内价格会高于基金净值，高出的比例就是溢价率。溢价越高，买入时多付的成本越大；溢价回落时还会额外亏损。</p>
-    <p>同一指数的几只 ETF 溢价常常相差几个百分点，换到溢价更低的那只、或在溢价低位时买入，可以明显降低持有成本。AI-DCA 免费提供溢价实时排名、每日溢价日报，以及溢价低位和换基机会提醒。</p>
+    <p>同一指数的几只 ETF 溢价常常相差几个百分点，换到溢价更低的那只、或在溢价低位时买入，可以明显降低持有成本。AI-DCA 免费提供溢价实时排名，以及溢价低位和换基机会提醒。</p>
   </div>
   <div class="card">
     <h2>同类基金</h2>
@@ -94,7 +94,6 @@ export function buildFundPageHtml(fund, funds = fundSeoFunds()) {
   </div>
 </div>
 <div class="cta"><div class="in">
-  <a class="btn sec" href="/daily.html?utm_source=fund_page&amp;utm_content=${esc(code)}">今日溢价日报</a>
   <a class="btn pri" href="/home.html?tab=markets&amp;utm_source=fund_page&amp;utm_content=${esc(code)}">看全部实时行情</a>
 </div></div>
 <script>
@@ -135,7 +134,7 @@ export function buildFundPageHtml(fund, funds = fundSeoFunds()) {
 }
 
 export function buildSitemapXml(funds = fundSeoFunds(), lastmod = new Date().toISOString().slice(0, 10)) {
-  const urls = ['/', '/daily.html', ...funds.map((fund) => fundPagePath(fund.code))];
+  const urls = ['/', ...funds.map((fund) => fundPagePath(fund.code))];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((path) => `  <url><loc>${SITE_ORIGIN}${path}</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq></url>`).join('\n')}

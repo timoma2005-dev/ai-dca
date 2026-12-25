@@ -295,7 +295,7 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
   }, []);
 
   useEffect(() => {
-    // 外部入口（如 /daily.html「开启提醒」）带 ?auth=login|register：未登录直接弹登录 / 注册框，登录后留在目标 tab。
+    // 外部入口（如分享链接）带 ?auth=login|register：未登录直接弹登录 / 注册框，登录后留在目标 tab。
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     const mode = url.searchParams.get('auth');

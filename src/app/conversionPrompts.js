@@ -29,7 +29,7 @@ const PROMPT_CONFIGS = {
   },
   share_landing: {
     minCount: 1,
-    title: '每个交易日收溢价日报',
+    title: '溢价到低位时提醒你',
     description: '免费注册后开启提醒：溢价进入低位、出现切换机会时推送给你。',
     ctaLabel: '开启提醒',
     secondaryLabel: '稍后',
