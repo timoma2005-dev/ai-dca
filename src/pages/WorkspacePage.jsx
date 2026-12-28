@@ -34,6 +34,7 @@ import { ONBOARDING_FLOWS } from '../app/onboarding/catalog.js';
 import { useAutoPromptBusy, useAutoPromptSlot } from '../app/promptQueue.js';
 import { TipDialog } from '../components/support/TipDialog.jsx';
 import { TipNudge } from '../components/support/TipNudge.jsx';
+import { AlipayRedPacketPopup } from '../components/support/AlipayRedPacketPopup.jsx';
 
 // 各主 tab 使用 React.lazy 按需加载，在 Vite 中会被拆成独立 chunk。
 const FundSwitchExperience = lazy(() => import('./FundSwitchExperience.jsx').then((m) => ({ default: m.FundSwitchExperience })));
@@ -932,6 +933,7 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
         onLogin={() => openAccountAuth({ mode: 'login', source: 'tip', trigger: activeTab })}
       />
       <TipNudge activeTab={activeTab} enabled={rbac.loggedIn && !rbac.roles.some((role) => role.code === 'svip') && !showTip && !accountMenuOpen && activeAccess.status === 'ok' && !demoActive} />
+      <AlipayRedPacketPopup activeTab={activeTab} enabled={activeAccess.status === 'ok' && activeTab !== 'adminRbac' && !demoActive && !showTip && !accountMenuOpen && !conversionPrompt && !autoPromptBusy && !mobileBottomSheetHidden && !globalSearchOpen && !isOnboardingHintActive()} />
       {showDisclaimer ? (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/60 p-4" role="dialog" aria-modal="true" onClick={() => setShowDisclaimer(false)}>
           <div className="relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
