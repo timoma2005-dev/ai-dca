@@ -23,7 +23,6 @@ const SEED_MENUS = [
   ['notify', '通知管理', 'Bell', 'primary', 70, '管理消息推送与提醒设置'],
   ['articles', '文章', 'BookOpen', 'primary', 80, '基金科普指南与定投策略'],
   ['dataRepair', '数据修复', 'Wrench', 'primary', 90, '数据诊断与修复'],
-  ['adminRadar', '雷达', 'Radar', 'admin', 120, '溢价雷达与溢价监控'],
   ['adminAuction', '竞价看板', 'Gavel', 'admin', 130, '纳指期指与 ETF 竞价行情'],
   ['adminRotator', '日内轮动', 'Repeat', 'admin', 135, '纳指 ETF 溢价偏离轮动（腾讯源实时）'],
   ['adminHongli', '红利低波', 'CandlestickChart', 'admin', 136, '红利低波全收益指数年线偏离看板与回测'],

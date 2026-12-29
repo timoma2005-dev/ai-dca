@@ -44,7 +44,6 @@ const MarketsExperience = lazy(() => import('./MarketsExperience.jsx').then((m) 
 const CnHomeExperience = lazy(() => import('./CnHomeExperience.jsx').then((m) => ({ default: m.CnHomeExperience })));
 const ArticlesExperience = lazy(() => import('./ArticlesExperience.jsx').then((m) => ({ default: m.ArticlesExperience })));
 const DataRepairExperience = lazy(() => import('./DataRepairExperience.jsx').then((m) => ({ default: m.DataRepairExperience })));
-const AdminRadarExperience = lazy(() => import('./AdminRadarExperience.jsx').then((m) => ({ default: m.AdminRadarExperience })));
 const AdminAuctionExperience = lazy(() => import('./AdminAuctionExperience.jsx'));
 const AdminRotatorExperience = lazy(() => import('./AdminRotatorExperience.jsx'));
 const AdminHongliExperience = lazy(() => import('./AdminHongliExperience.jsx'));
@@ -93,7 +92,6 @@ const WORKSPACE_TITLES = {
   holdings: '持仓总览',
   notify: '通知设置',
   dataRepair: '数据诊断与修复',
-  adminRadar: '纳指雷达',
   adminAuction: '竞价看板',
   adminRotator: '日内轮动',
   adminHongli: '红利低波',
@@ -103,7 +101,7 @@ const WORKSPACE_TITLES = {
 
 // 菜单图标、顺序、可见性与锁定状态来自服务端 RBAC 菜单（useRbac），这里只保留 tab → 组件映射（renderActivePanel）。
 
-const HASH_ROUTE_TABS = new Set(['holdings', 'adminRadar']);
+const HASH_ROUTE_TABS = new Set(['holdings']);
 const PRESERVED_QUERY_PARAMS_BY_TAB = {
   home: ['view', 'currency'],
   markets: ['view', 'symbol', 'compare', 'chartType', 'indicators', 'cnFundParam', 'chartRange', 'chartFrom', 'chartTo'],
@@ -229,8 +227,6 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
   const accountUsername = cloudSession?.accessToken ? cloudSession.username || '' : '';
   const isAdminUser = isAdminState(rbac);
   const tabAccessOf = useCallback((tabKey, hash = '') => {
-    // 旧的 ?tab=adminRadar#shares 份额链接按「份额新增」的权限判断（VIP）。
-    if (tabKey === 'adminRadar' && hash === '#shares') return evaluateTabAccess(rbac, 'shares');
     return evaluateTabAccess(rbac, tabKey);
   }, [rbac]);
   const flatMenus = useMemo(() => flattenMenus(rbac.menus).filter((menu) => isWorkspaceGroup(menu.key)), [rbac.menus]);
@@ -772,9 +768,6 @@ export function WorkspacePage({ initialTab = DEFAULT_WORKSPACE_TAB, inPagesDir =
         return <NotifyExperience {...sharedProps} />;
       case 'dataRepair':
         return <DataRepairExperience {...sharedProps} onNavigateToHoldings={() => handleSelectTab('holdings')} />;
-      case 'adminRadar':
-        if (window.location.hash === '#shares') return <SharesExperience />;
-        return <AdminRadarExperience {...sharedProps} />;
       case 'adminAuction':
         return <AdminAuctionExperience {...sharedProps} />;
       case 'adminRotator':

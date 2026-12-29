@@ -54,21 +54,16 @@ test('route guard: no silent fallback effect remains', () => {
   assert.match(source, /const activeAccess = tabAccessOf\(activeTab,/);
 });
 
-test('route guard decisions per role (legacy #shares link follows the shares permission)', () => {
+test('route guard decisions per role (radar tab retired 2026-12-29)', () => {
   const cases = [
     ['guest', 'home', '', 'ok'],
     ['guest', 'holdings', '', 'ok'],
     ['guest', 'shares', '', 'login'],
-    ['guest', 'adminRadar', '#shares', 'login'],
-    ['guest', 'adminRadar', '', 'login'],
     ['user', 'holdings', '', 'ok'],
-    ['user', 'adminRadar', '', 'forbidden'],
-    ['user', 'adminRadar', '#shares', 'ok'],
     ['user', 'adminAuction', '#shares', 'forbidden'],
     ['user', 'adminRbac', '', 'forbidden'],
     ['auctionOnly', 'adminAuction', '', 'ok'],
     ['auctionOnly', 'adminRbac', '', 'forbidden'],
-    ['auctionOnly', 'adminRadar', '#radar', 'forbidden'],
     ['admin', 'adminRbac', '', 'ok'],
   ];
   for (const [state, tab, hash, expected] of cases) {
@@ -87,7 +82,7 @@ test('tab selection: guests clicking a locked menu get the login dialog instead 
     ['guest', 'home', undefined, true, false],
     ['guest', 'markets', undefined, true, false], // 有演示的付费功能：进入守卫页先体验
     ['guest', 'shares', undefined, false, true], // 份额新增需 VIP、无演示：弹登录、不切换
-    ['user', 'adminRadar', undefined, true, false], // 角色不足：照常切换，由 403 页展示
+    ['user', 'adminRbac', undefined, true, false], // 角色不足：照常切换，由 403 页展示
     ['user', 'holdings', undefined, true, false],
   ]) {
     const prompts = [];
@@ -119,18 +114,14 @@ const resolvePanel = (state, tab, hash = '') => {
 test('panel rendering: guard page replaces the panel instead of silently showing holdings', () => {
   assert.equal(resolvePanel('guest', 'holdings'), 'holdings');
   assert.equal(resolvePanel('guest', 'notify'), 'guard:login:user');
-  assert.equal(resolvePanel('user', 'adminRadar'), 'guard:forbidden:vip');
   assert.equal(resolvePanel('user', 'adminAuction'), 'guard:forbidden:svip');
   assert.equal(resolvePanel('auctionOnly', 'adminAuction'), 'auction');
   assert.equal(resolvePanel('auctionOnly', 'adminRbac'), 'guard:forbidden:', 'hidden menu: forbidden without a role hint');
-  assert.equal(resolvePanel('admin', 'adminRadar'), 'radar');
   assert.equal(resolvePanel('admin', 'adminRbac'), 'rbac');
   for (const state of ['user', 'auctionOnly', 'admin']) {
-    assert.equal(resolvePanel(state, 'adminRadar', '#shares'), 'shares', `${state} legacy shares link`);
     assert.equal(resolvePanel(state, 'shares'), 'shares');
   }
   assert.equal(resolvePanel('guest', 'shares'), 'guard:login:user');
-  assert.equal(resolvePanel('guest', 'adminRadar', '#shares'), 'guard:login:user');
   assert.match(source, /const SharesExperience = lazy\(\(\) => import\('\.\/SharesExperience\.jsx'\)\);/);
   assert.match(source, /case 'shares':\s*return <SharesExperience \/>;/);
 });

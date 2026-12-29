@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADMIN_TAB_ORDER, PRIMARY_TAB_META, createPageLinks, getAdminTabs, isWorkspaceGroup } from '../src/app/screens.js';
+import { ADMIN_TAB_ORDER, LEGACY_TAB_REDIRECTS, PRIMARY_TAB_META, createPageLinks, getAdminTabs, isWorkspaceGroup } from '../src/app/screens.js';
 import { SCENARIOS } from '../src/app/scenarios.js';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -13,8 +13,9 @@ const auctionSource = readSource('src/pages/AdminAuctionExperience.jsx');
 const workspaceSource = readSource('src/pages/WorkspacePage.jsx');
 const menuIconsSource = readSource('src/components/rbac/menu-icons.js');
 
-test('auction is a top-level admin tab immediately after radar', () => {
-  assert.deepEqual(ADMIN_TAB_ORDER, ['adminRadar', 'adminAuction', 'adminRotator', 'adminRbac']);
+test('radar tab is retired; auction is the first admin tab', () => {
+  assert.deepEqual(ADMIN_TAB_ORDER, ['adminAuction', 'adminRotator', 'adminHongli', 'adminPullback', 'adminRbac']);
+  assert.equal(PRIMARY_TAB_META.adminRadar, undefined);
   assert.deepEqual(PRIMARY_TAB_META.adminAuction, { label: '竞价看板', hrefKey: 'adminAuction', adminOnly: true });
   assert.equal(isWorkspaceGroup('adminAuction'), true);
   assert.deepEqual(SCENARIOS.stock.visibleTabs.slice(-ADMIN_TAB_ORDER.length), ADMIN_TAB_ORDER);
@@ -37,8 +38,9 @@ test('workspace registers the auction title, menu icon and lazy admin panel', ()
   assert.match(workspaceSource, /case 'adminAuction':\s*return <AdminAuctionExperience \{\.\.\.sharedProps\} \/>;/);
 });
 
-test('legacy radar shares hash renders SharesExperience before the radar panel', () => {
-  assert.match(workspaceSource, /case 'adminRadar':\s*if \(window\.location\.hash === '#shares'\) return <SharesExperience \/>;\s*return <AdminRadarExperience \{\.\.\.sharedProps\} \/>;/);
+test('legacy ?tab=adminRadar redirects to shares; workspace no longer renders the radar panel', () => {
+  assert.deepEqual(LEGACY_TAB_REDIRECTS.adminRadar, { tab: 'shares' });
+  assert.doesNotMatch(workspaceSource, /case 'adminRadar'|AdminRadarExperience/);
 });
 
 test('radar is a single panel without shares, auction or hash tabs; gated by RBAC menu permission', () => {

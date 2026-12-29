@@ -7,7 +7,7 @@ export const DEFAULT_WORKSPACE_TAB = 'home';
 export const PRIMARY_TAB_ORDER = ['home', 'markets', 'shares', 'holdings', 'fundSwitch', 'notify', 'articles', 'dataRepair'];
 // 2026-12-01：数据修复挪进账号菜单，不在主导航里显示。
 const NAV_HIDDEN_TABS = new Set(['dataRepair']);
-export const ADMIN_TAB_ORDER = ['adminRadar', 'adminAuction', 'adminRotator', 'adminHongli', 'adminPullback', 'adminRbac'];
+export const ADMIN_TAB_ORDER = ['adminAuction', 'adminRotator', 'adminHongli', 'adminPullback', 'adminRbac'];
 
 export const PRIMARY_TAB_META = {
   home: { label: '首页', hrefKey: 'home' },
@@ -18,7 +18,6 @@ export const PRIMARY_TAB_META = {
   notify: { label: '通知管理', hrefKey: 'notify' },
   articles: { label: '文章', hrefKey: 'articles' },
   dataRepair: { label: '数据修复', hrefKey: 'dataRepair' },
-  adminRadar: { label: '雷达', hrefKey: 'adminRadar', adminOnly: true },
   adminAuction: { label: '竞价看板', hrefKey: 'adminAuction', adminOnly: true },
   adminRotator: { label: '日内轮动', hrefKey: 'adminRotator', adminOnly: true },
   adminHongli: { label: '红利低波', hrefKey: 'adminHongli', adminOnly: true },
@@ -37,7 +36,9 @@ export const LEGACY_TAB_REDIRECTS = {
   'quant:v2': { tab: DEFAULT_WORKSPACE_TAB },
   'quant:funds': { tab: DEFAULT_WORKSPACE_TAB },
   'quant:fills': { tab: DEFAULT_WORKSPACE_TAB },
-  'quant:etf': { tab: DEFAULT_WORKSPACE_TAB }
+  'quant:etf': { tab: DEFAULT_WORKSPACE_TAB },
+  // 2026-12-29：雷达 tab 下线；旧链接（多为 ?tab=adminRadar#shares）进份额新增。
+  adminRadar: { tab: 'shares' }
 };
 
 export function createPageLinks({ inPagesDir = false } = {}) {
@@ -51,7 +52,6 @@ export function createPageLinks({ inPagesDir = false } = {}) {
     notify: `${homeHref}?tab=notify`,
     articles: `${homeHref}?tab=articles`,
     dataRepair: `${homeHref}?tab=dataRepair`,
-    adminRadar: `${homeHref}?tab=adminRadar`,
     adminAuction: `${homeHref}?tab=adminAuction`,
     adminRotator: `${homeHref}?tab=adminRotator`,
     adminHongli: `${homeHref}?tab=adminHongli`,

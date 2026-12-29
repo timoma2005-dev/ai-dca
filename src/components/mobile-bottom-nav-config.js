@@ -9,7 +9,6 @@ export const MOBILE_BOTTOM_NAV_ITEMS = [
   { key: 'shares', label: '份额新增', subtitle: 'ETF 份额变化与申购限额跟踪' },
   { key: 'notify', label: '通知', subtitle: '管理消息推送与提醒设置' },
   { key: 'articles', label: '文章', subtitle: '基金科普指南与定投策略' },
-  { key: 'adminRadar', label: '雷达', subtitle: '套利雷达与溢价监控' },
   { key: 'adminAuction', label: '竞价看板', subtitle: '纳指期指与 ETF 竞价行情' },
   { key: 'adminRbac', label: '权限管理', subtitle: '用户角色、菜单权限与审计日志' },
 ];
