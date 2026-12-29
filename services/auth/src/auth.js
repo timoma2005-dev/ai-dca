@@ -95,6 +95,45 @@ function createSessionRow(db, user) {
   };
 }
 
+// 会话续期：剩余有效期不足这个时长时，/me 签发一个新的 30 天会话（新 token）。
+// 不延长旧会话的 expires_at（D1 副本拒绝修改已有会话），旧 token 照常到期。
+export const SESSION_RENEW_WITHIN_SECONDS = 60 * 60 * 24 * 15;
+const renewedByTokenHash = new Map();
+const RENEW_CACHE_LIMIT = 5000;
+
+/**
+ * 活跃用户滑动续期：token 剩余 < SESSION_RENEW_WITHIN_SECONDS 时新建会话并发 user.login 事件同步到 D1。
+ * 同一旧 token 在本进程内只续一次（多标签页并发 /me 拿到同一个新 token）。
+ * 返回 { accessToken, expiresAt } 或 null。
+ */
+export function renewSessionIfNeeded(db, user, accessToken, { now = Date.now() } = {}) {
+  if (!db || !user?.id || !accessToken) return null;
+  const tokenHash = sha256Hex(accessToken);
+  const cached = renewedByTokenHash.get(tokenHash);
+  if (cached && Date.parse(cached.expiresAt) > now) return cached;
+  const row = db.prepare('SELECT expires_at FROM sessions WHERE token_hash = ? AND user_id = ?').get(tokenHash, user.id);
+  const remainingMs = Date.parse(row?.expires_at || '') - now;
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0 || remainingMs > SESSION_RENEW_WITHIN_SECONDS * 1000) return null;
+  let created;
+  withTransaction(db, () => {
+    created = createSessionRow(db, user);
+    enqueueEvent(db, 'user.login', {
+      id: user.id,
+      username: user.username,
+      last_login_at: nowIso(),
+      session: created.syncSession,
+    });
+  });
+  const renewed = { accessToken: created.session.accessToken, expiresAt: created.session.expiresAt };
+  renewedByTokenHash.set(tokenHash, renewed);
+  if (renewedByTokenHash.size > RENEW_CACHE_LIMIT) renewedByTokenHash.delete(renewedByTokenHash.keys().next().value);
+  return renewed;
+}
+
+export function resetSessionRenewCache() {
+  renewedByTokenHash.clear();
+}
+
 export function registerUser(db, { username, clientPasswordHash }) {
   const validation = validateCredentials(username, clientPasswordHash);
   if (validation.error) return validation;

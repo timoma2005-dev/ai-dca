@@ -7,7 +7,7 @@
 //   任一同源响应带 X-Perm-Version 且与缓存不一致、付费接口返回 403、收到角色开通站内信时强制刷新。
 // 这里的数据只决定「怎么展示」；所有权限仍由服务端每次请求重新计算。
 import { apiUrl } from '../apiBase.js';
-import { CLOUD_SYNC_SESSION_EVENT, loadCloudSession, updateCloudSessionAccess } from '../authSession.js';
+import { CLOUD_SYNC_SESSION_EVENT, loadCloudSession, rotateCloudSessionToken, updateCloudSessionAccess } from '../authSession.js';
 import { showToast } from '../toast.js';
 import { buildGuestFallback, buildUserFallback } from './menuModel.js';
 
@@ -223,6 +223,9 @@ export function refreshRbac({ force = false, fetchImpl = fetchJson, expiryRechec
       let loggedIn = Boolean(session?.accessToken);
       if (session?.accessToken) {
         result = await fetchImpl('/api/sync/auth/me', session.accessToken);
+        if (result?.ok && result.data?.renewedSession?.accessToken) {
+          rotateCloudSessionToken(session.accessToken, result.data.renewedSession);
+        }
         if (result.status === 401) {
           // token 已失效：按游客展示（锁住的菜单点击会弹登录），登录态由账户模块自行处理。
           loggedIn = false;

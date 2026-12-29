@@ -125,6 +125,16 @@ test('confirmed 401 dispatches session-expired once; a recovered token does not'
   assert.deepEqual(seen, ['acc_x'], 'a transient 401 that recovers does not expire the session');
 });
 
+test('renewedSession from /me rotates the stored token for the same session only', async () => {
+  __rbacStoreInternals.reset();
+  saveCloudSession({ userId: 'usr_r', username: 'rita', accessToken: 'acc_old' });
+  const fetchImpl = async () => ({ status: 200, ok: true, data: payload('vr', { renewedSession: { accessToken: 'acc_new', expiresAt: '2027-02-01T00:00:00.000Z' } }) });
+  await refreshRbac({ force: true, fetchImpl });
+  const stored = JSON.parse(window.localStorage.getItem('aiDcaCloudSyncSession'));
+  assert.equal(stored.accessToken, 'acc_new');
+  assert.equal(stored.username, 'rita');
+});
+
 test('network failure keeps the cached menus', async () => {
   const before = readRbacState();
   const state = await refreshRbac({ force: true, fetchImpl: async () => { throw new Error('offline'); } });

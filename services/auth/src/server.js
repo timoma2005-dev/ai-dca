@@ -1,5 +1,5 @@
 import { openDb, closeDb } from './db.js';
-import { registerUser, loginUser, sha256Hex, SESSION_TTL_SECONDS } from './auth.js';
+import { registerUser, loginUser, sha256Hex, SESSION_TTL_SECONDS, renewSessionIfNeeded } from './auth.js';
 import { outboxStats } from './outbox.js';
 import { notifyRoleGranted } from './roleNotice.js';
 import { ensureMembershipSchema, recordActivity } from './membership.js';
@@ -280,10 +280,18 @@ export function createApp(db, { deliverEmail = deliverVerificationEmail, require
         // 迁移期：旧登录只有 localStorage token，没有会话 cookie。用 Bearer 调 /me 时补发 cookie，
         // 让同源 iframe（竞价看板）与 nginx auth_request 能识别同一会话。
         recordActivity(db, user.id);
-        const row = db.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?').get(sha256Hex(token));
-        const cookieHeader = row?.expires_at ? sessionCookieHeader({ accessToken: token, expiresAt: row.expires_at }) : {};
+        let renewedSession = null;
+        try {
+          renewedSession = renewSessionIfNeeded(db, user, token);
+        } catch (err) {
+          console.error('[auth] session renew failed', err?.message || err);
+        }
+        const row = renewedSession ? null : db.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?').get(sha256Hex(token));
+        const cookieHeader = renewedSession
+          ? sessionCookieHeader(renewedSession)
+          : row?.expires_at ? sessionCookieHeader({ accessToken: token, expiresAt: row.expires_at }) : {};
         const mePayload = buildAuthPayload(db, user);
-        sendJson(res, 200, { userId: user.id, username: user.username, ...mePayload}, { ...cookieHeader, ...permVersionHeader(mePayload.permVersion) });
+        sendJson(res, 200, { userId: user.id, username: user.username, ...mePayload, ...(renewedSession ? { renewedSession } : {}) }, { ...cookieHeader, ...permVersionHeader(mePayload.permVersion) });
         return;
       }
 

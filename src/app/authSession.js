@@ -83,6 +83,20 @@ export function updateCloudSessionAccess({ userId = '', username = '', roles = [
   return next;
 }
 
+/**
+ * 服务端滑动续期返回的新 token：只在本地 token 仍是旧 token 时替换，不派发会话变化事件、不清运行时数据
+ * （同一账号，旧 token 在到期前仍有效）。
+ */
+export function rotateCloudSessionToken(previousToken, renewed = {}) {
+  const ls = safeStorage();
+  const current = loadCloudSession();
+  const accessToken = String(renewed?.accessToken || '');
+  if (!ls || !current || !accessToken || !previousToken || current.accessToken !== previousToken) return null;
+  const next = { ...current, accessToken, tokenExpiresAt: String(renewed?.expiresAt || ''), savedAt: new Date().toISOString() };
+  ls.setItem(SESSION_KEY, JSON.stringify(next));
+  return next;
+}
+
 export function clearCloudSession() {
   const ls = safeStorage();
   if (!ls) return;
