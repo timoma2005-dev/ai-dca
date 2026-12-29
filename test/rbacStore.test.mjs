@@ -20,7 +20,7 @@ if (typeof globalThis.CustomEvent === 'undefined') {
 }
 
 const { saveCloudSession, clearCloudSession } = await import('../src/app/authSession.js');
-const { RBAC_CHANGED_EVENT, RBAC_UPGRADED_EVENT, __rbacStoreInternals, applyRbacPayload, installRbacAutoRefresh, notePermDenied, notePermVersion, readRbacState, refreshRbac } = await import('../src/app/rbac/rbacStore.js');
+const { RBAC_CHANGED_EVENT, RBAC_UPGRADED_EVENT, SESSION_EXPIRED_EVENT, __rbacStoreInternals, applyRbacPayload, installRbacAutoRefresh, notePermDenied, notePermVersion, readRbacState, refreshRbac } = await import('../src/app/rbac/rbacStore.js');
 
 function payload(version, extra = {}) {
   return {
@@ -98,6 +98,31 @@ test('refresh uses /me with the bearer token, falls back to guest /menus on 401,
   assert.deepEqual(calls.slice(-2).map((c) => c[0]), ['/api/sync/auth/me', '/api/sync/auth/menus']);
   assert.equal(state.permVersion, 'guest-v');
   assert.equal(state.loggedIn, false, 'expired token is treated as guest for the route guard');
+});
+
+test('confirmed 401 dispatches session-expired once; a recovered token does not', async () => {
+  __rbacStoreInternals.reset();
+  saveCloudSession({ userId: 'usr_x', username: 'xavier', accessToken: 'acc_x' });
+  const seen = [];
+  const listener = (event) => seen.push(event.detail.token);
+  window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+  const guest = { status: 200, ok: true, data: payload('guest-x', { topRole: { code: 'guest', name: '游客' } }) };
+  const always401 = async (path) => (path === '/api/sync/auth/me' ? { status: 401, ok: false, data: {} } : guest);
+  await refreshRbac({ force: true, fetchImpl: always401, expiryRecheckMs: 5 });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(seen, ['acc_x']);
+
+  saveCloudSession({ userId: 'usr_y', username: 'yara', accessToken: 'acc_y' });
+  let meCalls = 0;
+  const flaky = async (path) => {
+    if (path !== '/api/sync/auth/me') return guest;
+    meCalls += 1;
+    return meCalls === 1 ? { status: 401, ok: false, data: {} } : { status: 200, ok: true, data: payload('vy') };
+  };
+  await refreshRbac({ force: true, fetchImpl: flaky, expiryRecheckMs: 5 });
+  await new Promise((r) => setTimeout(r, 30));
+  window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+  assert.deepEqual(seen, ['acc_x'], 'a transient 401 that recovers does not expire the session');
 });
 
 test('network failure keeps the cached menus', async () => {

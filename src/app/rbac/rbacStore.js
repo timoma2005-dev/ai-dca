@@ -20,6 +20,29 @@ const DENIED_REFRESH_MIN_MS = 10_000;
 export const PERM_VERSION_HEADER = 'x-perm-version';
 export const RBAC_ROLE_NOTICE_EVENT = 'ai-dca-role-notice';
 export const RBAC_UPGRADED_EVENT = 'rbac:upgraded';
+// 本地 token 在服务端确认失效（/me 连续两次 401）：账户模块据此清掉本地登录态并弹登录框。
+export const SESSION_EXPIRED_EVENT = 'ai-dca:session-expired';
+export const SESSION_EXPIRY_RECHECK_MS = 3000;
+let expiryCheckToken = '';
+
+/** /me 返回 401 后隔几秒再确认一次，避免刚登录/同步延迟导致误判；仍为 401 且本地 token 未变才派发失效事件。 */
+function confirmSessionExpired(token, fetchImpl, delayMs = SESSION_EXPIRY_RECHECK_MS) {
+  if (!token || expiryCheckToken === token || typeof window === 'undefined') return;
+  expiryCheckToken = token;
+  setTimeout(async () => {
+    try {
+      if (loadCloudSession()?.accessToken !== token) return;
+      const again = await fetchImpl('/api/sync/auth/me', token);
+      if (again?.status === 401 && loadCloudSession()?.accessToken === token) {
+        window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, { detail: { token } }));
+      }
+    } catch {
+      // 网络失败不算失效。
+    } finally {
+      if (expiryCheckToken === token) expiryCheckToken = '';
+    }
+  }, delayMs);
+}
 const UPGRADE_ROLES = Object.freeze({ svip: '支持者徽章' });
 
 let memoryState = null;
@@ -184,10 +207,10 @@ async function fetchJson(path, token, { credentials = 'same-origin' } = {}) {
 }
 
 /**
- * 从服务端刷新。已登录走 /me（401 时退回 /menus 拿游客菜单，不擅自清除登录态）；游客走 /menus。
+ * 从服务端刷新。已登录走 /me（401 时退回 /menus 拿游客菜单，并在复核仍 401 后派发 SESSION_EXPIRED_EVENT）；游客走 /menus。
  * 60 秒内同一会话不重复请求（force 跳过）；并发调用共享同一个 inflight。
  */
-export function refreshRbac({ force = false, fetchImpl = fetchJson } = {}) {
+export function refreshRbac({ force = false, fetchImpl = fetchJson, expiryRecheckMs = SESSION_EXPIRY_RECHECK_MS } = {}) {
   const session = loadCloudSession();
   const key = sessionKey(session);
   if (!force && lastFetchKey === key && Date.now() - lastFetchAt < REFRESH_MIN_INTERVAL_MS) {
@@ -204,6 +227,7 @@ export function refreshRbac({ force = false, fetchImpl = fetchJson } = {}) {
           // token 已失效：按游客展示（锁住的菜单点击会弹登录），登录态由账户模块自行处理。
           loggedIn = false;
           result = await fetchImpl('/api/sync/auth/menus', '', GUEST_FETCH_OPTIONS);
+          confirmSessionExpired(session.accessToken, fetchImpl, expiryRecheckMs);
         }
       } else {
         result = await fetchImpl('/api/sync/auth/menus', '', GUEST_FETCH_OPTIONS);

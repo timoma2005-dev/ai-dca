@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { KeyRound, Loader2, LogOut, UserRound, Wrench, X } from 'lucide-react';
 import { useRbac } from '../app/rbac/useRbac.js';
-import { clearRbacState, notifyServerLogout } from '../app/rbac/rbacStore.js';
+import { SESSION_EXPIRED_EVENT, clearRbacState, notifyServerLogout } from '../app/rbac/rbacStore.js';
 import { RoleAvatar, RoleList } from './rbac/role-badge.jsx';
 import { clearCloudSession, CLOUD_SYNC_SESSION_EVENT, loadCloudSession, loginCloudAccount, registerCloudAccount } from '../app/authClient.js';
-import { ACCOUNT_AUTH_OPEN_EVENT, consumeAccountAuthIntent } from '../app/accountAuthEvents.js';
+import { ACCOUNT_AUTH_OPEN_EVENT, consumeAccountAuthIntent, openAccountAuth } from '../app/accountAuthEvents.js';
 import { clearRememberedKey } from '../app/secureVault.js';
 import { showToast } from '../app/toast.js';
 import { cx, inputClass, primaryButtonClass } from './experience-ui.jsx';
@@ -104,6 +104,22 @@ export function AccountMenu({ initialOpen = false, open: controlledOpen, onClose
       window.removeEventListener(CLOUD_SYNC_SESSION_EVENT, refreshSession);
       window.removeEventListener('storage', syncStorage);
     };
+  }, []);
+
+  useEffect(() => {
+    // 服务端确认 token 已失效：自动做一次本地退出并弹出登录框，免得界面停在「有用户名但是游客」的状态。
+    function handleSessionExpired(event) {
+      const current = loadCloudSession();
+      if (!current?.accessToken || current.accessToken !== event?.detail?.token) return;
+      clearCloudSession();
+      clearRbacState();
+      setSession(null);
+      setAuthError('');
+      showToast({ title: '登录已过期', description: '请重新登录', tone: 'amber' });
+      openAccountAuth({ mode: 'login', source: 'session_expired', notice: '登录已过期，请重新登录' });
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
   }, []);
 
   useEffect(() => {
