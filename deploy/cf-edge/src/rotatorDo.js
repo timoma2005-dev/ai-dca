@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 // 交易时段每 5 秒拉一次腾讯 qt 批量行情（现价 / 昨收 / IOPV），落 5 秒格点与分钟线；
 // 偏离 = 现价相对「今天基准价」的 bp，基准价 = IOPV × (1 + 基准溢价)，基准溢价 = 09:30–10:30 溢价中位数。
 // 持仓 / 阈值 / 换车记录按账户 + 池存（x-auth-user-id 由入口 Worker 校验 api:rotator 后注入）。
-// 只提示不下单；原服务器上的 ratio_rotator 进程（推送、影子组合、盘后挂单、合成分、开盘回落）未迁移。
+// 只提示不下单；14:57 起收盘竞价虚拟价、15:05–15:30 盘后挂单、15:02/15:40 收盘合成分（composite.js）12-30 迁入；推送与影子组合未迁移。
 
 export const POOLS = {
   ndx: {
@@ -14,6 +14,7 @@ export const POOLS = {
   },
   sp500: { '513500': '标普500ETF博时', '513650': '标普500ETF南方', '159612': '标普500ETF国泰', '159655': '标普500ETF华夏' },
 };
+import { fetchCompositeInputs, computeComposite, compositePerf, COMP_CFG } from './composite.js';
 const TICK_MS = 5000;
 const BASE_FROM = 9 * 60 + 30;
 const BASE_TO = 10 * 60 + 30;
@@ -45,6 +46,7 @@ async function qtBatch(codes) {
     const t = x[30] || '';
     out[x[2]] = {
       code: x[2], price: num(x[3]), prev_close: num(x[4]), open: num(x[5]), volume: num(x[6]),
+      bids: [9, 11, 13, 15, 17].map((i) => [num(x[i]), num(x[i + 1])]), asks: [19, 21, 23, 25, 27].map((i) => [num(x[i]), num(x[i + 1])]),
       iopv: (num(x[78]) || 0) > 0 ? num(x[78]) : ((num(x[81]) || 0) > 0 ? num(x[81]) : null),
       day: t.length >= 8 ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}` : '',
       time: t.length >= 14 ? `${t.slice(8, 10)}:${t.slice(10, 12)}:${t.slice(12, 14)}` : '',
@@ -76,6 +78,7 @@ export class RotatorDO extends DurableObject {
       CREATE TABLE IF NOT EXISTS settings (user TEXT PRIMARY KEY, enter_bps INTEGER, set_at TEXT);
       CREATE TABLE IF NOT EXISTS switch_days (user TEXT, day TEXT, rec TEXT, PRIMARY KEY (user, day));
       CREATE TABLE IF NOT EXISTS closes (day TEXT, basis TEXT, at INTEGER, snap TEXT, PRIMARY KEY (day, basis));
+      CREATE TABLE IF NOT EXISTS composite (day TEXT PRIMARY KEY, rec TEXT);
     `);
     this.cache = {};
   }
@@ -92,7 +95,7 @@ export class RotatorDO extends DurableObject {
   nextAlarm(now = Date.now()) {
     const t = sh(now);
     const weekday = t.wd >= 1 && t.wd <= 5;
-    if (weekday && t.min >= 9 * 60 + 14 && t.min < 15 * 60 + 3) return now + TICK_MS;
+    if (weekday && t.min >= 9 * 60 + 14 && t.min < 15 * 60 + 41) return now + TICK_MS;
     // 盘外：下一个 09:14（周末顺延）
     let d = new Date(Date.parse(`${t.day}T09:14:00+08:00`));
     if (now >= d.getTime()) d = new Date(d.getTime() + 86400e3);
@@ -114,6 +117,7 @@ export class RotatorDO extends DurableObject {
     if (!live.length) return; // 休市（报价日期不是今天）
     this.meta('trade_day', t.day);
     this.meta('updated_at', String(now / 1000));
+    if (t.min >= 15 * 60 + 2) { await this.afterClose(t, q, now); return; }
     if (!inSession(t.min) && !(t.min >= 15 * 60 && t.min < 15 * 60 + 2)) return;
     const ts = Math.floor(now / 1000);
     if (this.pool === 'ndx' && t.min >= 10 * 60 + 25 && t.min < 10 * 60 + 30 && !this.meta(`od:${t.day}`)) await this.freezeOpenDip(t.day, q);
@@ -126,6 +130,9 @@ export class RotatorDO extends DurableObject {
     // 收盘快照：14:56 预估、15:01 按收盘价定
     if (t.min >= 14 * 60 + 56 && t.min < 15 * 60 && !this.closeSnap(t.day, '1456')) this.saveClose(t.day, '1456', now);
     if (t.min >= 15 * 60 + 1 && !this.closeSnap(t.day, 'close')) this.saveClose(t.day, 'close', now);
+    // 14:57–15:00 收盘集合竞价：按虚拟撮合价（行情现价）每拍覆盖一次
+    if (t.min >= 14 * 60 + 57 && t.min < 15 * 60) this.saveClose(t.day, 'auction', now);
+    if (t.min >= 15 * 60 && t.min < 15 * 60 + 2) this.meta(`vol1500:${t.day}`, Object.fromEntries(live.map((x) => [x.code, x.volume])));
     // 只留 7 天格点
     if (t.sec < 5 && t.min === 15 * 60 + 2) this.sql.exec('DELETE FROM ticks WHERE day < ?', sh(now - 7 * 86400e3).day);
   }
@@ -179,6 +186,61 @@ export class RotatorDO extends DurableObject {
     return { at: raw?.at || null, quotes, rows: devRows.length ? rows : [], halted, cheapest };
   }
 
+  // ---------- 盘后：15:05–15:30 目标那只的盘后挂单、15:02 / 15:40 收盘合成分 ----------
+  async afterClose(t, q, now) {
+    const day = this.meta('trade_day');
+    if (day !== t.day) return;
+    const snap = this.closeSnap(day, 'close');
+    if (snap?.cheapest && t.min >= 15 * 60 + 5 && t.min <= 15 * 60 + 31 && t.sec % 10 < 5) {
+      const x = q[snap.cheapest];
+      const close = snap.rows.find((r) => r.code === snap.cheapest)?.price ?? x?.price;
+      const v0 = JSON.parse(this.meta(`vol1500:${day}`) || '{}')[snap.cheapest];
+      const lots = (side, ok) => (side || []).filter(([p, v]) => p > 0 && v > 0 && ok(p)).reduce((a, [, v]) => a + v, 0);
+      const b = x ? {
+        at: Math.floor(now / 1000), code: snap.cheapest, price: close,
+        ask_lots: lots(x.asks, (p) => p <= close * 1.0001), bid_lots: lots(x.bids, (p) => p >= close * 0.9999),
+        ah_lots: Number.isFinite(v0) && Number.isFinite(x.volume) ? Math.max(0, x.volume - v0) : null,
+      } : { at: Math.floor(now / 1000), code: snap.cheapest, error: 'no quote' };
+      this.meta(`book:${day}`, b);
+    }
+    if (t.min >= 15 * 60 + 2 && !this.meta(`comp:${day}:a`)) { this.meta(`comp:${day}:a`, '1'); await this.runComposite(day); }
+    if (t.min >= 15 * 60 + 40 && !this.meta(`comp:${day}:b`)) { this.meta(`comp:${day}:b`, '1'); await this.runComposite(day); }
+  }
+
+  bookFor(day, code, now = Date.now()) {
+    const t = sh(now);
+    const b = JSON.parse(this.meta(`book:${day}`) || 'null');
+    const phase = t.day !== day || t.min >= 15 * 60 + 30 ? 'closed' : t.min < 15 * 60 + 5 ? 'pre' : 'open';
+    if (!b || b.code !== code) return { phase };
+    return { ...b, phase };
+  }
+
+  // day 为空：补最近 5 个交易日（东方财富分钟线只给 5 天）
+  async runComposite(day) {
+    const inp = await fetchCompositeInputs(this.codes);
+    const days = day ? [day] : [...new Set(this.codes.flatMap((c) => Object.keys(inp[c]?.m || {})))].sort();
+    const done = [];
+    for (const d of days) {
+      const rec = computeComposite(this.codes, this.names, d, inp);
+      if (!rec) continue;
+      this.sql.exec('INSERT OR REPLACE INTO composite (day, rec) VALUES (?, ?)', d, JSON.stringify(rec));
+      done.push(d);
+    }
+    return { ok: true, pool: this.pool, done, inputs: Object.fromEntries(this.codes.map((c) => [c, [Object.keys(inp[c]?.m || {}).length, Object.keys(inp[c]?.d || {}).length, Object.keys(inp[c]?.n || {}).length]])) };
+  }
+
+  compositePick(day, by, holdings, cheapest) {
+    const r = this.sql.exec('SELECT rec FROM composite WHERE day=?', day).toArray()[0];
+    if (!r) return null;
+    const rec = JSON.parse(r.rec);
+    const h = holdings.find((c) => by[c]?.dev_bps !== null && by[c]);
+    if (!h) return null;
+    const cand = Object.values(by).filter((x) => x.code !== h && x.dev_bps !== null && by[h].dev_bps - x.dev_bps >= CLOSE_ENTER_BPS && rec.codes[x.code]?.comp !== null && rec.codes[x.code]);
+    if (!cand.length) return null;
+    const best = cand.reduce((a, b) => (rec.codes[b.code].comp < rec.codes[a.code].comp ? b : a));
+    return { code: best.code, candidates: cand.length, rank: rec.codes[best.code].rank, comp: rec.codes[best.code].comp, cheapest };
+  }
+
   closeSnap(day, basis) {
     const r = this.sql.exec('SELECT at, snap FROM closes WHERE day=? AND basis=?', day, basis).toArray()[0];
     return r ? { at: r.at, ...JSON.parse(r.snap) } : null;
@@ -202,9 +264,10 @@ export class RotatorDO extends DurableObject {
   closeFor(user, now = Date.now()) {
     const day = this.meta('trade_day');
     if (!day) return null;
-    const snap = this.closeSnap(day, 'close') || this.closeSnap(day, '1456');
-    if (!snap) return null;
-    const basis = this.closeSnap(day, 'close') ? 'close' : '1456';
+    const order = ['close', 'auction', '1456'];
+    const basis = order.find((b) => this.closeSnap(day, b));
+    if (!basis) return null;
+    const snap = this.closeSnap(day, basis);
     if (sh(now).day !== day && basis !== 'close') return null;
     const by = Object.fromEntries(snap.rows.map((r) => [r.code, r]));
     const ch = by[snap.cheapest];
@@ -217,7 +280,9 @@ export class RotatorDO extends DurableObject {
     return {
       day, at: snap.at, basis, enter: CLOSE_ENTER_BPS, cheapest: snap.cheapest, cheapest_name: this.names[snap.cheapest], cheapest_px: ch?.price ?? null,
       holdings, holding: holdings[0] || null, holding_name: holdings[0] ? this.names[holdings[0]] : null,
-      gap_bps: first ? first.gap_bps : null, switch: !!first?.switch, items, book: null, composite: null,
+      gap_bps: first ? first.gap_bps : null, switch: !!first?.switch, items,
+      book: basis === 'close' ? this.bookFor(day, snap.cheapest, now) : null,
+      composite: this.compositePick(day, by, holdings, snap.cheapest),
     };
   }
 
@@ -238,7 +303,7 @@ export class RotatorDO extends DurableObject {
       quotes: s.quotes,
       status: {
         updated_at: updated, rows: s.rows, cheapest: s.cheapest, gap_bps: gap, holding, holdings: Object.fromEntries(holdings.map((c) => [c, null])),
-        params: { enter: this.userEnter(user), comm_bps: 0.5 }, auction: false, halted: s.halted,
+        params: { enter: this.userEnter(user), comm_bps: 0.5 }, auction: this.meta('trade_day') === t.day && t.min >= 14 * 60 + 57 && t.min < 15 * 60, halted: s.halted,
         note: `CF 重建版：腾讯行情 5 秒一拍，基准 = 09:30–10:30 溢价中位数${t.min < BASE_TO && t.wd % 6 ? '（10:30 后出偏离）' : ''}`,
       },
       manual: holdings.length ? { holdings: Object.fromEntries(holdings.map((c) => [c, null])), set_at: row?.set_at || null } : null,
@@ -459,7 +524,21 @@ export class RotatorDO extends DurableObject {
     }
     if (name === 'weekly') return json({ ok: true, weekly: await this.weekly(user) });
     if (name === 'open-dip') return json({ ok: true, open_dip: this.pool === 'ndx' ? await this.openDip(user) : null });
-    if (name === 'composite') return json({ ok: true, perf: null, message: '合成分还没迁移' });
+    if (name === 'composite') {
+      const recs = this.sql.exec('SELECT rec FROM composite ORDER BY day').toArray().map((r) => JSON.parse(r.rec));
+      return json({ ok: true, perf: recs.length ? compositePerf(this.codes, recs, COMP_CFG[this.pool] || COMP_CFG.ndx) : null });
+    }
+    if (name === '__composite' && request.headers.get('x-admin-token') === this.env.ADMIN_TOKEN) return json(await this.runComposite(null));
+    if (name === '__debug' && request.headers.get('x-admin-token') === this.env.ADMIN_TOKEN) {
+      const day = this.meta('trade_day');
+      const closes = this.sql.exec('SELECT basis, at, snap FROM closes WHERE day=?', day).toArray().map((r) => ({ basis: r.basis, at: r.at, cheapest: JSON.parse(r.snap).cheapest }));
+      const recs = this.sql.exec('SELECT rec FROM composite ORDER BY day').toArray().map((r) => JSON.parse(r.rec));
+      return json({ day, closes, book: JSON.parse(this.meta(`book:${day}`) || 'null'), vol1500: JSON.parse(this.meta(`vol1500:${day}`) || 'null'), composite_days: recs.map((r) => r.day), perf: recs.length ? compositePerf(this.codes, recs, COMP_CFG[this.pool] || COMP_CFG.ndx) : null, last_error: this.meta('last_error') });
+    }
+    if (name === '__composite_import' && request.method === 'POST' && request.headers.get('x-admin-token') === this.env.ADMIN_TOKEN) {
+      for (const r of body?.recs || []) this.sql.exec('INSERT OR REPLACE INTO composite (day, rec) VALUES (?, ?)', r.day, JSON.stringify(r));
+      return json({ ok: true, days: this.sql.exec('SELECT day FROM composite ORDER BY day').toArray().map((r) => r.day) });
+    }
     if (name === '__clear_holding' && request.headers.get('x-admin-token') === this.env.ADMIN_TOKEN) { this.sql.exec('DELETE FROM holdings WHERE user=?', user); return json({ ok: true }); }
     if (name === '__tick' && request.headers.get('x-admin-token') === this.env.ADMIN_TOKEN) { await this.tick(); return json(await this.status(user)); }
     return json({ message: 'not found' }, 404);

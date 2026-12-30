@@ -134,6 +134,11 @@ export default {
       const target = new URL(cnPath + url.search, url.origin);
       return stub.fetch(new Request(target, { method: request.method, headers, body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body }));
     }
+    if (url.pathname === '/__admin/rotator-composite' && env.ADMIN_TOKEN && request.headers.get('x-admin-token') === env.ADMIN_TOKEN) {
+      const pool = url.searchParams.get('pool') === 'sp500' ? 'sp500' : 'ndx';
+      const op = request.method === 'POST' ? '__composite_import' : url.searchParams.get('view') ? '__debug' : '__composite';
+      return env.ROTATOR.get(env.ROTATOR.idFromName(pool)).fetch(new Request(new URL(`/api/rotator/${op}?pool=${pool}`, url.origin), { method: request.method, headers: { 'x-admin-token': env.ADMIN_TOKEN, 'content-type': 'application/json' }, body: request.method === 'POST' ? request.body : undefined }));
+    }
     if (url.pathname.startsWith('/api/rotator/')) return rotator(request, url, env);
     if (url.pathname.startsWith('/api/etf-history/')) return etfHistory(request, url, env);
     if (url.pathname.startsWith('/__admin/pullback/')) return env.PULLBACK.get(env.PULLBACK.idFromName('main')).fetch(new Request(new URL(url.pathname.replace('/__admin/pullback', '/__admin') + url.search, url.origin), request));
