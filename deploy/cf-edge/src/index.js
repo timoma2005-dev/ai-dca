@@ -1,6 +1,7 @@
 export { AuthDO } from './authDo.js';
 export { RotatorDO } from './rotatorDo.js';
 import { updateEtfHistory } from './etfHistory.js';
+import { hongli, updateHongli } from './hongli.js';
 // ai-dca CN 应急前端：静态文件存 KV（key = 路径），/api/* 转发云端 Worker。
 const UPSTREAM = 'https://api.freebacktrack.tech';
 const TYPES = { html: 'text/html; charset=utf-8', js: 'application/javascript; charset=utf-8', mjs: 'application/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', woff: 'font/woff', webmanifest: 'application/manifest+json', xml: 'application/xml', map: 'application/json' };
@@ -82,6 +83,10 @@ async function etfHistory(request, url, env) {
 export default {
   async scheduled(event, env, ctx) {
     // 份额历史：工作日北京 09:45 / 12:30 / 22:30
+    if (event.cron === '5 11 * * 1-5') {
+      ctx.waitUntil(updateHongli(env).then((r) => console.log('[hongli]', r.updatedAt)).catch((e) => console.error('[hongli]', e?.stack || e)));
+      return;
+    }
     ctx.waitUntil(updateEtfHistory(env).then((r) => console.log('[etf-history]', JSON.stringify(r))).catch((e) => console.error('[etf-history]', e?.stack || e)));
   },
   async fetch(request, env, ctx) {
@@ -98,6 +103,7 @@ export default {
       const target = new URL(cnPath + url.search, url.origin);
       return stub.fetch(new Request(target, { method: request.method, headers, body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body }));
     }
+    if (url.pathname.startsWith('/api/hongli/')) return hongli(request, env);
     if (url.pathname.startsWith('/api/rotator/')) return rotator(request, url, env);
     if (url.pathname.startsWith('/api/etf-history/')) return etfHistory(request, url, env);
     if (url.pathname.startsWith('/api/sync/auth/') || url.pathname.startsWith('/__admin/')) {
