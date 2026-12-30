@@ -55,7 +55,7 @@ tag = "v2"
 new_sqlite_classes = ["RotatorDO"]
 
 [triggers]
-crons = ["45 1 * * 1-5", "30 4 * * 1-5", "30 14 * * 1-5"]
+crons = ["45 1 * * 1-5", "30 4 * * 1-5", "30 14 * * 1-5", "5 11 * * 1-5"]
 
 [assets]
 directory = "./static"
