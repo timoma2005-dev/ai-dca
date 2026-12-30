@@ -1,0 +1,65 @@
+name = "ai-dca-cn-edge"
+main = "src/index.js"
+compatibility_date = "2025-10-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+routes = [
+  { pattern = "fast.freebacktrack.tech", custom_domain = true },
+  { pattern = "cn.freebacktrack.tech", custom_domain = true },
+]
+
+services = [
+  { binding = "SVC_GEO", service = "ai-dca-geo" },
+  { binding = "SVC_ACCOUNT", service = "ai-dca-account" },
+  { binding = "SVC_MC", service = "ai-dca-market-collector" },
+  { binding = "SVC_MARKETS", service = "ai-dca-markets" },
+  { binding = "SVC_SYNC", service = "ai-dca-sync" },
+  { binding = "SVC_ETF", service = "ai-dca-etf-shares" },
+  { binding = "SVC_NOTIFY", service = "ai-dca-notify" },
+  { binding = "SVC_DEFAULT", service = "ai-dca-ocr-proxy" },
+]
+
+[vars]
+AUTH_ROLE_NOTICE = "0"
+AUTH_RBAC_SYNC_ENABLED = "0"
+MARKETS_BASE_URL = "https://api.freebacktrack.tech/api/markets"
+DEMO_AUCTION_RECORDER = "0"
+NOTIFY_TIMEZONE = "Asia/Shanghai"
+MARKET_COLLECTOR_URL = "https://api.freebacktrack.tech/api/mc"
+
+[alias]
+"node:sqlite" = "./shim/sqlite.js"
+"node:fs" = "./shim/fs.js"
+
+[[send_email]]
+name = "EMAIL"
+
+[[kv_namespaces]]
+binding = "ASSETS"
+id = "78e8b08b769b4c7a84133e8f8e91fa85"
+
+[[durable_objects.bindings]]
+name = "AUTH"
+class_name = "AuthDO"
+
+[[durable_objects.bindings]]
+name = "ROTATOR"
+class_name = "RotatorDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AuthDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["RotatorDO"]
+
+[triggers]
+crons = ["45 1 * * 1-5", "30 4 * * 1-5", "30 14 * * 1-5"]
+
+[assets]
+directory = "./static"
+binding = "STATIC"
+run_worker_first = true
+not_found_handling = "none"
+html_handling = "auto-trailing-slash"

@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>红利低波 · 年线看板</title>
+<script src="static/vendor/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1d2129; --text2: #4e5969; --muted: #86909c; --faint: #c9cdd4;
+    --border: #e5e6eb; --line: #f2f3f5; --primary: #2563eb; --primary-weak: #eff4ff;
+    --up: #e5484d; --up-weak: #fdecec; --down: #12a150; --down-weak: #e8f7ef;
+    --ma: #f08c00; --signal: #7c3aed; --cold: #3b82f6; --hot: #ef4444;
+    --radius: 12px; --shadow: 0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Helvetica Neue", sans-serif;
+    background: var(--bg); color: var(--text); padding: 16px; font-size: 14px; -webkit-font-smoothing: antialiased; }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  .wrap { max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid rgba(0,0,0,.02); }
+  .up { color: var(--up); } .down { color: var(--down); }
+  button { font: inherit; cursor: pointer; }
+
+  /* 顶栏 */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .topbar h1 { font-size: 18px; font-weight: 700; letter-spacing: .2px; }
+  .topbar .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .topbar .right { display: flex; align-items: center; gap: 10px; }
+  .seg { display: inline-flex; background: #e9ebef; border-radius: 8px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--text2); padding: 5px 12px; border-radius: 6px; font-size: 13px; transition: all .15s; }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .btn { border: 1px solid var(--border); background: #fff; color: var(--text2); padding: 6px 12px; border-radius: 8px; font-size: 13px;
+    display: inline-flex; align-items: center; gap: 6px; transition: all .15s; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  .btn svg { width: 14px; height: 14px; }
+  .btn.loading svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 指数卡片 */
+  .idx-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .idx-card { padding: 12px 14px; cursor: pointer; border: 1.5px solid transparent; transition: border-color .15s, transform .15s; position: relative; text-align: left; }
+  .idx-card:hover { border-color: #c7d6fb; }
+  .idx-card.on { border-color: var(--primary); background: linear-gradient(180deg, var(--primary-weak), #fff 70%); }
+  .idx-card .n { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+  .tag { font-size: 11px; font-weight: 500; color: var(--muted); background: var(--line); border-radius: 4px; padding: 1px 6px; }
+  .idx-card .code { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .idx-card .l2 { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; }
+  .idx-card .px { font-size: 20px; font-weight: 700; }
+  .idx-card .chg { font-size: 12px; }
+  .idx-card .l3 { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--text2); }
+  .mini-track { flex: 1; height: 6px; border-radius: 3px; position: relative;
+    background: linear-gradient(90deg, #93c5fd 0 20%, #e5e6eb 20% 80%, #fca5a5 80% 100%); }
+  .mini-track i { position: absolute; top: -3px; width: 3px; height: 12px; border-radius: 2px; background: var(--text); transform: translateX(-50%); }
+
+  /* 主状态 */
+  .hero { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0; }
+  .hero > * { min-width: 0; }
+  .hero .l { padding: 18px 22px; border-right: 1px solid var(--line); }
+  .hero .r { padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .lbl { font-size: 12px; color: var(--muted); }
+  .big { font-size: 40px; font-weight: 750; line-height: 1.15; margin-top: 2px; letter-spacing: -.5px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .chip.cold { background: #e8f0ff; color: var(--cold); } .chip.hot { background: #fdecec; color: var(--hot); } .chip.mid { background: var(--line); color: var(--text2); }
+  .hero .sub { margin-top: 10px; font-size: 13px; color: var(--text2); line-height: 1.7; }
+  .hero .sub b { color: var(--text); font-weight: 600; }
+  .gauge-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; justify-content: space-between; }
+  .gauge-head .t { font-size: 13px; color: var(--text2); }
+  .gauge-head .t b { font-size: 22px; color: var(--text); margin-left: 6px; }
+  .gauge { position: relative; height: 12px; border-radius: 6px; margin: 26px 0 26px;
+    background: linear-gradient(90deg, #3b82f6 0%, #93c5fd 20%, #e5e6eb 20%, #e5e6eb 80%, #fca5a5 80%, #ef4444 100%); }
+  .gauge .mk { position: absolute; top: -6px; width: 4px; height: 24px; background: var(--text); border-radius: 2px; transform: translateX(-50%); transition: left .4s; box-shadow: 0 0 0 2px #fff; }
+  .gauge .mk span { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 600;
+    background: var(--text); color: #fff; padding: 1px 6px; border-radius: 4px; }
+  .gauge .tick { position: absolute; top: 18px; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; text-align: center; line-height: 1.3; }
+  .gauge .tick::before { content: ""; position: absolute; top: -8px; left: 50%; width: 1px; height: 6px; background: var(--faint); }
+  .kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .kv > div { background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+  .kv .v { font-size: 17px; font-weight: 700; margin-top: 2px; white-space: nowrap; }
+  .kv .s { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 图表 */
+  .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px 0; flex-wrap: wrap; }
+  .sec-head h2 { font-size: 15px; font-weight: 650; }
+  .sec-head .hint { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .toggles { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tg { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--text2); display: inline-flex; align-items: center; gap: 6px; }
+  .tg i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+  .tg.on { border-color: #c7d6fb; background: var(--primary-weak); color: var(--primary); }
+  .tg:not(.on) i { opacity: .3; }
+  #chart { width: 100%; height: 560px; }
+
+  /* 买入胜率 */
+  .odds-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; padding: 12px 18px 0; }
+  .odds-grid .tbl-wrap, .odds-b .tbl-wrap { margin: 0; border: 1px solid var(--line); border-radius: 8px; max-height: none; }
+  .odds-grid th:first-child, .odds-grid td:first-child, .odds-b th:first-child, .odds-b td:first-child { padding-left: 12px; }
+  .okpi { display: flex; flex-direction: column; gap: 8px; }
+  .okpi > div { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+  .okpi .v { font-size: 15px; font-weight: 650; margin-top: 2px; }
+  .okpi .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .odds-b { padding: 12px 18px 0; }
+  .odds-b h3 { font-size: 13px; font-weight: 650; color: var(--text2); margin-bottom: 8px; }
+  .odds-b tr.cur td { background: #eef3ff; font-weight: 600; }
+  .odds-sum { margin: 12px 18px 0; padding: 9px 12px; border-radius: 8px; background: #f0f6ff; color: #1e3a8a; font-size: 13px; line-height: 1.7; }
+
+  /* 回测 */
+  .bt-ctrl { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text2); }
+  .bt-ctrl label { display: inline-flex; align-items: center; gap: 6px; }
+  .rule { margin: 10px 18px 0; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .callout { margin: 10px 18px 0; padding: 9px 12px; border-radius: 8px; background: #f5f0ff; color: #5b21b6; font-size: 13px; display: none; cursor: pointer; }
+  .callout:hover { background: #ede4ff; }
+  .bt-kpi { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 12px 18px 0; }
+  .bt-kpi > div { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+  .bt-kpi .v { font-size: 18px; font-weight: 700; margin-top: 2px; }
+  .tbl-wrap { overflow: auto; max-height: 520px; margin: 12px 0 0; border-top: 1px solid var(--line); }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
+  th, td { padding: 7px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; padding-left: 18px; }
+  thead th { position: sticky; top: 0; background: #fafbfc; z-index: 2; font-weight: 600; color: var(--text2); font-size: 12px; }
+  thead th.h { cursor: pointer; user-select: none; }
+  thead th.h:hover { color: var(--primary); }
+  thead th.h.sel { color: var(--primary); box-shadow: inset 0 -2px 0 var(--primary); }
+  tbody.sum td { background: #fcfcfd; font-weight: 600; }
+  tbody.sum tr:last-child td { border-bottom: 2px solid var(--border); }
+  tbody.sum td:first-child { color: var(--muted); font-weight: 500; }
+  tbody.tr tr { cursor: pointer; }
+  tbody.tr tr:hover td { background: #f7f9ff; }
+  tbody.tr tr.sel td { background: #eef3ff; }
+  td.sel-col { box-shadow: inset 1px 0 0 #c7d6fb, inset -1px 0 0 #c7d6fb; }
+  td.pend { color: var(--muted); font-style: italic; }
+  td .d { color: var(--muted); font-size: 12px; }
+
+  .foot { font-size: 12px; color: var(--muted); line-height: 1.8; padding: 0 2px 8px; }
+  details summary { cursor: pointer; color: var(--text2); }
+  details[open] summary { margin-bottom: 4px; }
+
+  .toast { position: fixed; left: 50%; top: 18px; transform: translate(-50%, -20px); background: rgba(29,33,41,.92); color: #fff; padding: 8px 14px;
+    border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: all .25s; z-index: 99; max-width: 90vw; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+
+  @media (max-width: 1100px) {
+    .hero { grid-template-columns: minmax(0, 1fr); } .hero .l { border-right: 0; border-bottom: 1px solid var(--line); }
+    .bt-kpi { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 760px) {
+    body { padding: 10px; }
+    .idx-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bt-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .odds-grid { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 0; }
+    .odds-b { padding: 12px 12px 0; } .odds-sum { margin: 12px 12px 0; }
+    .odds-b .hm { display: none; }
+    .odds-b th, .odds-b td, .odds-grid th, .odds-grid td { padding: 7px 6px; font-size: 12px; white-space: normal; }
+    .odds-b td.num, .odds-grid td.num { white-space: nowrap; }
+    #chart { height: 460px; }
+    .big { font-size: 34px; }
+  }
+  @media (max-width: 420px) {
+    body { padding: 8px; }
+    .hero .l, .hero .r { padding: 14px 14px; }
+    .kv .v { font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+    .odds-grid, .odds-b { padding-left: 8px; padding-right: 8px; }
+    .odds-b th, .odds-b td { padding: 6px 4px; }
+  }
+  html, body { overflow-x: hidden; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1 id="title">红利低波 · 年线看板</h1>
+      <div class="meta" id="meta">加载中…</div>
+    </div>
+    <div class="right">
+      <div class="seg" id="rangeSeg">
+        <button data-years="3">近3年</button>
+        <button data-years="5">近5年</button>
+        <button data-years="10" class="on">近10年</button>
+        <button data-years="0">全部</button>
+      </div>
+      <button class="btn" id="btnRefresh" title="重新从中证指数采集">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span>刷新数据</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="idx-row" id="idxRow"></div>
+
+  <div class="card hero">
+    <div class="l">
+      <div class="lbl">当前年线偏离度</div>
+      <div class="big num" id="curDev">--</div>
+      <div style="margin-top:6px"><span class="chip mid" id="tempChip">--</span></div>
+      <div class="sub" id="heroSub"></div>
+    </div>
+    <div class="r">
+      <div class="gauge-head">
+        <div class="t">温度（偏离度在区间内的百分位）<b class="num" id="tempVal">--</b></div>
+        <div class="lbl" id="rangeInfo"></div>
+      </div>
+      <div class="gauge" id="gauge"><div class="mk" id="gMk"><span id="gMkLbl">--</span></div></div>
+      <div class="kv">
+        <div><div class="lbl">区间最高偏离</div><div class="v num up" id="maxDev">--</div><div class="s" id="maxDevD">--</div></div>
+        <div><div class="lbl">区间最低偏离</div><div class="v num down" id="minDev">--</div><div class="s" id="minDevD">--</div></div>
+        <div><div class="lbl">跌破年线</div><div class="v num" id="cross">--</div><div class="s" id="crossS">--</div></div>
+        <div><div class="lbl">低于年线时间</div><div class="v num" id="below">--</div><div class="s" id="belowS">--</div></div>
+        <div><div class="lbl">区间涨幅</div><div class="v num" id="ret">--</div><div class="s" id="retS">--</div></div>
+        <div><div class="lbl">区间最大回撤</div><div class="v num down" id="mdd">--</div><div class="s" id="mddS">--</div></div>
+        <div><div class="lbl">当前位置已持续</div><div class="v num" id="streak">--</div><div class="s" id="streakS">--</div></div>
+        <div><div class="lbl">年线 20 日斜率</div><div class="v num" id="slope">--</div><div class="s">年线方向</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="padding-bottom:14px">
+    <div class="sec-head"><h2>现在买入的胜率<span class="hint">全部历史中与当前偏离度相近（±1.5%）的交易日，假设当天买入</span></h2></div>
+    <div class="rule" id="oddsRule"></div>
+    <div class="odds-sum" id="oddsSum"></div>
+    <div class="odds-grid">
+      <div class="tbl-wrap"><table id="oddsTable"></table></div>
+      <div class="okpi" id="oddsKpi"></div>
+    </div>
+    <div class="odds-b">
+      <h3>跌到哪里买更好（按买入时的偏离度分档）</h3>
+      <div class="tbl-wrap"><table id="oddsBucket"></table></div>
+    </div>
+    <div class="rule">样本按天计算，相邻样本高度重叠，独立涨跌周期只有几轮，胜率偏乐观；不计费用；对应点位按今天的年线计算，年线会移动。仅为历史统计，不构成投资建议。</div>
+  </div>
+
+  <div class="card">
+    <div class="sec-head">
+      <h2>点位与年线<span class="hint">滚轮 / 拖动底部滑块缩放，双击图表复位</span></h2>
+      <div class="toggles" id="toggles">
+        <button class="tg on" data-k="ma"><i style="background:var(--ma)"></i>年线</button>
+        <button class="tg on" data-k="sig"><i style="background:var(--signal)"></i>下穿信号</button>
+        <button class="tg on" data-k="band"><i style="background:#94a3b8"></i>P20/P80 带</button>
+        <button class="tg" data-k="log"><i style="background:var(--primary)"></i>对数坐标</button>
+      </div>
+    </div>
+    <div id="chart"></div>
+  </div>
+
+  <div class="card" style="padding-bottom:4px">
+    <div class="sec-head">
+      <h2>年线首次下穿回测<span class="hint">点击列头切换持有期，点击行在图上定位</span></h2>
+      <div class="bt-ctrl">
+        <label>站稳天数
+          <span class="seg" id="stableSeg"><button data-v="10">10</button><button data-v="20" class="on">20</button><button data-v="40">40</button><button data-v="60">60</button></span>
+        </label>
+        <label>样本
+          <span class="seg" id="scopeSeg"><button data-v="all" class="on">全部历史</button><button data-v="win">当前区间</button></span>
+        </label>
+      </div>
+    </div>
+    <div class="rule" id="btRule"></div>
+    <div class="callout" id="latestSig"></div>
+    <div class="bt-kpi" id="btKpi"></div>
+    <div class="tbl-wrap"><table id="btTable"></table></div>
+  </div>
+
+  <div class="foot">
+    <details>
+      <summary>指标说明</summary>
+      年线 = 250 个交易日收盘价简单均线（SMA250），在全量历史上计算；偏离度 =（收盘 ÷ 年线 − 1）× 100%。
+      温度 = 当前偏离度在所选区间内的百分位：&lt;20% 低温（接近或低于年线），&gt;80% 高温。
+      下穿信号 = 此前连续 N 个交易日收盘站上年线后首次收于年线下方；回测按信号次日收盘买入、持有 N 个自然月后首个交易日收盘卖出，不计费用。
+      「现在买入的胜率」用 2006 年以来全部历史，持有期按交易日折算（3/6/12/24 个月 ≈ 63/126/250/500 个交易日）。
+      灰色斜体为尚未满持有期的样本，按最新收盘计算浮动收益，不计入统计。数据源：中证指数官网，交易日 19:05 自动采集。
+    </details>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const MA_WINDOW = 250;
+const HORIZONS = [3, 6, 9, 12, 15, 18, 24];
+const C = { primary: '#2563eb', ma: '#f08c00', up: '#e5484d', down: '#12a150', signal: '#7c3aed', muted: '#86909c', line: '#f2f3f5', border: '#e5e6eb', cold: '#3b82f6', hot: '#ef4444' };
+const state = { data: null, index: 'hongli-dibo', years: 10, stable: 20, scope: 'all', horizon: 12, sel: null,
+  show: { ma: true, sig: true, band: true, log: false }, chart: null, cache: {} };
+try { Object.assign(state, JSON.parse(localStorage.getItem('hongli.ui') || '{}'), { sel: null, chart: null, cache: {}, data: null }); } catch (e) {}
+const save = () => { try { localStorage.setItem('hongli.ui', JSON.stringify({ index: state.index, years: state.years, stable: state.stable, scope: state.scope, horizon: state.horizon, show: state.show })); } catch (e) {} };
+
+const $ = id => document.getElementById(id);
+const fmtN = (n, d = 2) => n == null ? '--' : n.toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtD = s => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+const fmtP = (v, d = 2) => v == null ? '--' : (v >= 0 ? '+' : '') + (v * 100).toFixed(d) + '%';
+const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); };
+
+function calcMA(closes) {
+  const ma = new Array(closes.length).fill(null); let s = 0;
+  for (let i = 0; i < closes.length; i++) { s += closes[i]; if (i >= MA_WINDOW) s -= closes[i - MA_WINDOW]; if (i >= MA_WINDOW - 1) ma[i] = s / MA_WINDOW; }
+  return ma;
+}
+function prep(key) {
+  if (state.cache[key]) return state.cache[key];
+  const idx = state.data.indices[key];
+  const dates = idx.series.map(r => r[0]), closes = idx.series.map(r => r[1]);
+  const ma = calcMA(closes);
+  const dev = closes.map((c, i) => ma[i] == null ? null : c / ma[i] - 1);
+  return (state.cache[key] = { idx, dates, closes, ma, dev, firstMa: ma.findIndex(v => v != null) });
+}
+function windowStart(p, years) {
+  const end = p.dates[p.dates.length - 1];
+  const start = years ? String(+end.slice(0, 4) - years) + end.slice(4) : '00000000';
+  let i = p.firstMa; while (i < p.dates.length && p.dates[i] < start) i++;
+  return i;
+}
+function quantile(sorted, q) { const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos); return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo); }
+
+function stats(p, years) {
+  const s = windowStart(p, years), e = p.dates.length - 1, n = e - s + 1;
+  const devs = p.dev.slice(s, e + 1), sorted = [...devs].sort((a, b) => a - b);
+  const cur = p.dev[e];
+  let lt = 0; for (const d of devs) if (d < cur) lt++;
+  let maxI = s, minI = s, below = 0, cross = 0, waves = 0, inWave = false, peak = -Infinity, peakI = s, mdd = 0, mddPk = s, mddTr = s;
+  for (let i = s; i <= e; i++) {
+    if (p.dev[i] > p.dev[maxI]) maxI = i; if (p.dev[i] < p.dev[minI]) minI = i;
+    const b = p.closes[i] < p.ma[i]; if (b) below++;
+    if (i > s) { const pb = p.closes[i - 1] < p.ma[i - 1]; if (!pb && b) { cross++; inWave = true; } if (pb && !b && inWave) { waves++; inWave = false; } }
+    if (p.closes[i] > peak) { peak = p.closes[i]; peakI = i; }
+    const dd = p.closes[i] / peak - 1; if (dd < mdd) { mdd = dd; mddPk = peakI; mddTr = i; }
+  }
+  const side = p.closes[e] >= p.ma[e]; let k = e; while (k > p.firstMa && (p.closes[k - 1] >= p.ma[k - 1]) === side) k--;
+  const yrs = (Date.parse(fmtD(p.dates[e])) - Date.parse(fmtD(p.dates[s]))) / 31557600000;
+  const ret = p.closes[e] / p.closes[s] - 1;
+  return { s, e, n, cur, temp: lt / n * 100, q20: quantile(sorted, .2), q50: quantile(sorted, .5), q80: quantile(sorted, .8),
+    maxI, minI, below, cross, waves, mdd, mddPk, mddTr, side, streakFrom: k, streak: e - k + 1, ret, cagr: Math.pow(1 + ret, 1 / yrs) - 1,
+    slope: p.ma[e] / p.ma[e - 20] - 1, chg: p.closes[e] / p.closes[e - 1] - 1 };
+}
+const tempTag = t => t < 20 ? ['低温', 'cold'] : t > 80 ? ['高温', 'hot'] : ['正常', 'mid'];
+
+function addMonths(d, m) {
+  let y = +d.slice(0, 4), mo = +d.slice(4, 6) + m, day = +d.slice(6, 8);
+  y += Math.floor((mo - 1) / 12); mo = (mo - 1) % 12 + 1;
+  day = Math.min(day, new Date(y, mo, 0).getDate());
+  return `${y}${String(mo).padStart(2, '0')}${String(day).padStart(2, '0')}`;
+}
+function backtest(p, stable, fromIdx) {
+  const above = p.closes.map((c, i) => p.ma[i] != null && c >= p.ma[i]);
+  const sigs = [];
+  for (let i = Math.max(1, fromIdx); i < p.closes.length; i++) {
+    if (p.ma[i] == null || !(above[i - 1] && !above[i]) || i - stable - 1 < 0) continue;
+    let ok = true; for (let j = i - stable - 1; j < i; j++) if (!above[j]) { ok = false; break; }
+    if (ok) sigs.push(i);
+  }
+  const last = p.closes.length - 1;
+  const trades = sigs.filter(i => i + 1 <= last).map(sig => {
+    const ent = sig + 1, r = { sig, ent, h: {} };
+    for (const m of HORIZONS) {
+      const target = addMonths(p.dates[ent], m); let j = ent;
+      while (j <= last && p.dates[j] < target) j++;
+      r.h[m] = j <= last ? { exit: j, ret: p.closes[j] / p.closes[ent] - 1, done: true } : { exit: last, ret: p.closes[last] / p.closes[ent] - 1, done: false };
+    }
+    return r;
+  });
+  const sum = {};
+  for (const m of HORIZONS) {
+    const v = trades.filter(t => t.h[m].done).map(t => t.h[m].ret).sort((a, b) => a - b);
+    sum[m] = v.length ? { n: v.length, avg: v.reduce((a, b) => a + b, 0) / v.length, med: quantile(v, .5), win: v.filter(x => x > 0).length / v.length, min: v[0], max: v[v.length - 1] } : null;
+  }
+  return { sigs, trades, sum };
+}
+
+/* ---------- 渲染 ---------- */
+function renderIdxCards() {
+  const keys = Object.keys(state.data.indices);
+  $('idxRow').innerHTML = keys.map(k => {
+    const p = prep(k), st = stats(p, state.years), [tg, tc] = tempTag(st.temp);
+    return `<button class="card idx-card ${k === state.index ? 'on' : ''}" data-k="${k}">
+      <div class="n">${p.idx.name}${p.idx.isTotalReturn ? '<span class="tag">全收益</span>' : '<span class="tag">价格</span>'}<span class="code">${p.idx.code}</span></div>
+      <div class="l2"><span class="px num">${fmtN(p.closes[st.e])}</span><span class="chg num ${cls(st.chg)}">${fmtP(st.chg)}</span></div>
+      <div class="l3"><span>偏离 <b class="num ${cls(st.cur)}">${fmtP(st.cur)}</b></span>
+        <span class="mini-track"><i style="left:${Math.min(99, Math.max(1, st.temp))}%"></i></span>
+        <span class="chip ${tc}" style="padding:0 6px">${tg} ${Math.round(st.temp)}%</span></div>
+    </button>`;
+  }).join('');
+  $('idxRow').querySelectorAll('.idx-card').forEach(b => b.onclick = () => { state.index = b.dataset.k; state.sel = null; save(); render(); });
+}
+
+function renderHero(p, st) {
+  const e = st.e, [tg, tc] = tempTag(st.temp), t = Math.round(st.temp);
+  $('title').textContent = `${p.idx.fullName}（${p.idx.code}）· 年线看板`;
+  $('meta').textContent = `最新交易日 ${fmtD(p.dates[e])} · 数据更新于 ${state.data.updatedAt || '--'}`;
+  $('rangeInfo').textContent = `${fmtD(p.dates[st.s])} ~ ${fmtD(p.dates[e])} · ${st.n} 个交易日`;
+  const cd = $('curDev'); cd.textContent = fmtP(st.cur); cd.className = 'big num ' + cls(st.cur);
+  const chip = $('tempChip'); chip.className = 'chip ' + tc; chip.textContent = `${tg} · 温度 ${t}%`;
+  const gap = p.ma[e] / p.closes[e] - 1;
+  $('heroSub').innerHTML = `收盘 <b class="num">${fmtN(p.closes[e])}</b>，年线 <b class="num">${fmtN(p.ma[e])}</b>。<br>` +
+    (st.side ? `再跌 <b class="num down">${(Math.abs(gap) * 100).toFixed(2)}%</b> 将跌破年线。` : `需上涨 <b class="num up">${fmtP(gap)}</b> 才能站回年线。`) +
+    `<br>所选区间内有 <b class="num">${t}%</b> 的交易日偏离度低于当前。`;
+  $('tempVal').textContent = t + '%';
+  const g = $('gauge'); g.querySelectorAll('.tick').forEach(x => x.remove());
+  [[20, st.q20, 'P20'], [50, st.q50, 'P50'], [80, st.q80, 'P80']].forEach(([pos, v, l]) => {
+    const d = document.createElement('div'); d.className = 'tick num'; d.style.left = pos + '%'; d.innerHTML = `${l}<br>${fmtP(v, 1)}`; g.appendChild(d);
+  });
+  $('gMk').style.left = Math.min(99.5, Math.max(0.5, st.temp)) + '%'; $('gMkLbl').textContent = `当前 ${fmtP(st.cur, 1)}`;
+  $('maxDev').textContent = fmtP(p.dev[st.maxI]); $('maxDevD').textContent = fmtD(p.dates[st.maxI]);
+  $('minDev').textContent = fmtP(p.dev[st.minI]); $('minDevD').textContent = fmtD(p.dates[st.minI]);
+  $('cross').textContent = st.cross + ' 次'; $('crossS').textContent = `完整波段（跌破后重新站上）${st.waves} 次`;
+  $('below').textContent = (st.below / st.n * 100).toFixed(1) + '%'; $('belowS').textContent = `${st.below} / ${st.n} 个交易日`;
+  const r = $('ret'); r.textContent = fmtP(st.ret, 1); r.className = 'v num ' + cls(st.ret); $('retS').textContent = `年化 ${fmtP(st.cagr)}`;
+  $('mdd').textContent = fmtP(st.mdd, 1); $('mddS').textContent = `${fmtD(p.dates[st.mddPk])} → ${fmtD(p.dates[st.mddTr])}`;
+  const sk = $('streak'); sk.textContent = st.streak + ' 天'; sk.className = 'v num ' + (st.side ? 'up' : 'down');
+  $('streakS').textContent = `${st.side ? '站上' : '跌破'}年线，自 ${fmtD(p.dates[st.streakFrom])}`;
+  const sl = $('slope'); sl.textContent = fmtP(st.slope); sl.className = 'v num ' + cls(st.slope);
+}
+
+function renderChart(p, st, bt) {
+  const s = st.s, e = st.e, xs = p.dates.slice(s, e + 1).map(fmtD);
+  const sigSet = new Set(bt.sigs), devPct = p.dev.slice(s, e + 1).map(v => +(v * 100).toFixed(2));
+  const sigData = bt.sigs.filter(i => i >= s).map(i => ({ value: [fmtD(p.dates[i]), p.closes[i]], idx: i }));
+  const markArea = [];
+  if (state.sel != null) {
+    const t = bt.trades.find(x => x.sig === state.sel);
+    if (t && t.ent >= s) markArea.push([{ xAxis: fmtD(p.dates[t.ent]), itemStyle: { color: t.h[state.horizon].ret >= 0 ? 'rgba(229,72,77,.10)' : 'rgba(18,161,80,.10)' } }, { xAxis: fmtD(p.dates[t.h[state.horizon].exit]) }]);
+  }
+  const band = state.show.band ? [
+    { yAxis: +(st.q80 * 100).toFixed(2), lineStyle: { color: C.hot, type: 'dashed', opacity: .7 }, label: { formatter: `P80 ${(st.q80 * 100).toFixed(1)}%`, color: C.hot, position: 'insideEndTop', fontSize: 11 } },
+    { yAxis: +(st.q20 * 100).toFixed(2), lineStyle: { color: C.cold, type: 'dashed', opacity: .7 }, label: { formatter: `P20 ${(st.q20 * 100).toFixed(1)}%`, color: C.cold, position: 'insideEndBottom', fontSize: 11 } },
+  ] : [];
+  const axisCommon = { axisLine: { lineStyle: { color: C.border } }, axisTick: { show: false }, axisLabel: { color: C.muted, fontSize: 11 } };
+  const option = {
+    animation: false,
+    axisPointer: { link: [{ xAxisIndex: 'all' }], lineStyle: { color: '#94a3b8', type: 'dashed' } },
+    tooltip: { trigger: 'axis', backgroundColor: 'rgba(255,255,255,.97)', borderColor: C.border, textStyle: { color: '#1d2129', fontSize: 12 }, extraCssText: 'box-shadow:0 4px 16px rgba(0,0,0,.08);border-radius:8px;',
+      formatter(ps) {
+        const i = s + ps[0].dataIndex, d = p.dev[i], c1 = i > 0 ? p.closes[i] / p.closes[i - 1] - 1 : 0;
+        const row = (k, v, c = '') => `<div style="display:flex;justify-content:space-between;gap:18px"><span style="color:${C.muted}">${k}</span><b class="${c}" style="font-variant-numeric:tabular-nums">${v}</b></div>`;
+        return `<div style="font-weight:600;margin-bottom:4px">${fmtD(p.dates[i])}</div>` + row('收盘', fmtN(p.closes[i])) + row('日涨跌', `<span style="color:${c1 >= 0 ? C.up : C.down}">${fmtP(c1)}</span>`) +
+          row('年线', fmtN(p.ma[i])) + row('偏离度', `<span style="color:${d >= 0 ? C.up : C.down}">${fmtP(d)}</span>`) +
+          (sigSet.has(i) ? `<div style="margin-top:4px;color:${C.signal};font-weight:600">▼ 首次下穿信号（站稳 ${state.stable} 日后）</div>` : '');
+      } },
+    grid: [{ left: 64, right: 28, top: 20, height: '56%' }, { left: 64, right: 28, top: '67%', bottom: 58 }],
+    xAxis: [
+      { type: 'category', data: xs, gridIndex: 0, boundaryGap: false, ...axisCommon, axisLabel: { show: false } },
+      { type: 'category', data: xs, gridIndex: 1, boundaryGap: false, ...axisCommon, axisLabel: { color: C.muted, fontSize: 11, formatter: v => v.slice(0, 7) } },
+    ],
+    yAxis: [
+      { gridIndex: 0, type: state.show.log ? 'log' : 'value', scale: true, ...(state.show.log ? { min: v => Math.floor(v.min * 0.95), max: v => Math.ceil(v.max * 1.03) } : {}), ...axisCommon, splitLine: { lineStyle: { color: C.line } }, axisLabel: { color: C.muted, fontSize: 11, formatter: v => v >= 10000 ? (v / 10000).toFixed(1) + '万' : v.toLocaleString() } },
+      { gridIndex: 1, type: 'value', ...axisCommon, splitNumber: 3, splitLine: { lineStyle: { color: C.line } }, axisLabel: { color: C.muted, fontSize: 11, formatter: v => v + '%' }, name: '偏离度', nameTextStyle: { color: C.muted, fontSize: 11, align: 'right' } },
+    ],
+    dataZoom: [{ type: 'inside', xAxisIndex: [0, 1] }, { type: 'slider', xAxisIndex: [0, 1], bottom: 12, height: 22, borderColor: 'transparent', backgroundColor: '#f5f6f8',
+      fillerColor: 'rgba(37,99,235,.10)', handleStyle: { color: '#fff', borderColor: '#94a3b8' }, dataBackground: { lineStyle: { color: '#cbd5e1' }, areaStyle: { color: '#e2e8f0' } }, labelFormatter: (i, v) => v }],
+    series: [
+      { name: '收盘', type: 'line', data: p.closes.slice(s, e + 1), showSymbol: false, lineStyle: { width: 1.4, color: C.primary }, itemStyle: { color: C.primary }, z: 3,
+        markArea: { silent: true, data: markArea } },
+      { name: '年线', type: 'line', data: state.show.ma ? p.ma.slice(s, e + 1).map(v => +v.toFixed(2)) : [], showSymbol: false, lineStyle: { width: 1.8, color: C.ma }, itemStyle: { color: C.ma }, z: 2 },
+      { name: '下穿信号', type: 'scatter', data: state.show.sig ? sigData : [], symbol: 'triangle', symbolRotate: 180, symbolSize: 10, symbolOffset: [0, -10], itemStyle: { color: C.signal }, z: 5, tooltip: { show: false } },
+      ...[[v => Math.max(0, v), C.up], [v => Math.min(0, v), C.down]].map(([f, c]) => ({ type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: devPct.map(f), showSymbol: false,
+        lineStyle: { width: 0 }, areaStyle: { color: c, opacity: .22, origin: 0 }, silent: true, tooltip: { show: false }, z: 1 })),
+      { name: '偏离度', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: devPct, showSymbol: false, lineStyle: { width: 1, color: '#64748b' }, itemStyle: { color: '#64748b' }, z: 2,
+        markLine: { silent: true, symbol: 'none', data: [{ yAxis: 0, lineStyle: { color: '#94a3b8', type: 'solid' }, label: { show: false } }, ...band] } },
+    ],
+  };
+  if (!state.chart) {
+    state.chart = echarts.init($('chart'));
+    state.chart.on('click', ev => { if (ev.seriesName === '下穿信号' && ev.data) selectTrade(ev.data.idx, true); });
+    state.chart.getZr().on('dblclick', () => state.chart.dispatchAction({ type: 'dataZoom', start: 0, end: 100 }));
+  }
+  const zkey = state.index + '|' + state.years;
+  if (state.zoomKey === zkey) { const z = state.chart.getOption().dataZoom; if (z && z[0]) Object.assign(option.dataZoom[0], { start: z[0].start, end: z[0].end }), Object.assign(option.dataZoom[1], { start: z[0].start, end: z[0].end }); }
+  state.zoomKey = zkey;
+  state.chart.setOption(option, true);
+}
+
+function heat(v) { const a = Math.min(1, Math.abs(v) / 0.25) * .32 + .04; return v >= 0 ? `rgba(229,72,77,${a})` : `rgba(18,161,80,${a})`; }
+
+function renderBacktest(p, st, bt) {
+  const H = state.horizon, sm = bt.sum[H];
+  $('btRule').textContent = `规则：此前连续 ${state.stable} 个交易日收盘站上年线后，首次收于年线下方 → 次日收盘买入 → 持有 ${H} 个月卖出。` +
+    `样本${state.scope === 'all' ? '为全部历史' : '限当前区间'}，共 ${bt.sigs.length} 次信号。`;
+  const lastT = bt.trades[bt.trades.length - 1], lc = $('latestSig');
+  if (lastT && !lastT.h[24].done) {
+    const r = p.closes[st.e] / p.closes[lastT.ent] - 1;
+    lc.style.display = 'block';
+    lc.innerHTML = `▼ 最近一次下穿信号 <b>${fmtD(p.dates[lastT.sig])}</b>，次日买入点位 ${fmtN(p.closes[lastT.ent])}，至今 <b>${fmtP(r)}</b>（持有 ${st.e - lastT.ent} 个交易日）· 点击定位`;
+    lc.onclick = () => selectTrade(lastT.sig, true);
+  } else lc.style.display = 'none';
+  const k = (l, v, c = '') => `<div><div class="lbl">${l}</div><div class="v num ${c}">${v}</div></div>`;
+  $('btKpi').innerHTML = sm ? k(`${H} 个月平均收益`, fmtP(sm.avg), cls(sm.avg)) + k('中位数', fmtP(sm.med), cls(sm.med)) + k('胜率', (sm.win * 100).toFixed(0) + '%') +
+    k('最差 / 最好', `<span class="down">${fmtP(sm.min, 1)}</span> / <span class="up">${fmtP(sm.max, 1)}</span>`) + k('已完成样本', sm.n + ' 次') : `<div class="empty" style="grid-column:1/-1">该持有期暂无已完成样本</div>`;
+
+  const th = HORIZONS.map(m => `<th class="h ${m === H ? 'sel' : ''}" data-m="${m}">${m} 个月</th>`).join('');
+  const sumRow = (l, f) => `<tr><td>${l}</td><td></td><td></td>${HORIZONS.map(m => { const x = bt.sum[m]; return `<td class="num ${m === H ? 'sel-col' : ''}">${x ? f(x) : '--'}</td>`; }).join('')}</tr>`;
+  const rows = bt.trades.slice().reverse().map(t => `<tr data-sig="${t.sig}" class="${t.sig === state.sel ? 'sel' : ''}">
+      <td class="num">${fmtD(p.dates[t.sig])}</td><td class="num">${fmtD(p.dates[t.ent])}</td><td class="num">${fmtN(p.closes[t.ent])}</td>
+      ${HORIZONS.map(m => { const x = t.h[m]; return x.done ? `<td class="num ${m === H ? 'sel-col' : ''}" style="background:${heat(x.ret)}">${fmtP(x.ret, 1)}</td>`
+        : `<td class="num pend ${m === H ? 'sel-col' : ''}" title="尚未满 ${m} 个月，按最新收盘浮动">${fmtP(x.ret, 1)}*</td>`; }).join('')}</tr>`).join('');
+  $('btTable').innerHTML = `<thead><tr><th>信号日</th><th>买入日</th><th>买入点位</th>${th}</tr></thead>
+    <tbody class="sum">${sumRow('平均', x => `<span class="${cls(x.avg)}">${fmtP(x.avg, 1)}</span>`)}${sumRow('中位数', x => `<span class="${cls(x.med)}">${fmtP(x.med, 1)}</span>`)}
+    ${sumRow('胜率', x => (x.win * 100).toFixed(0) + '%')}${sumRow('样本', x => x.n)}</tbody>
+    <tbody class="tr">${rows || `<tr><td colspan="${HORIZONS.length + 3}" class="empty">所选条件下无信号</td></tr>`}</tbody>`;
+  $('btTable').querySelectorAll('th.h').forEach(h => h.onclick = () => { state.horizon = +h.dataset.m; save(); render(); });
+  $('btTable').querySelectorAll('tbody.tr tr[data-sig]').forEach(r => r.onclick = () => selectTrade(+r.dataset.sig, false));
+}
+
+function selectTrade(sig, scrollRow) {
+  const p = prep(state.index);
+  state.sel = state.sel === sig && !scrollRow ? null : sig;
+  if (state.sel != null && windowStart(p, state.years) > sig + 1) { state.years = 0; save(); toast('该信号早于当前区间，已切换到「全部」'); }
+  render();
+  if (state.sel == null) return;
+  const st = stats(p, state.years), bt = getBt(p, st), t = bt.trades.find(x => x.sig === sig);
+  if (t) {
+    const a = Math.max(0, t.sig - st.s - 120), b = Math.min(st.e - st.s, t.h[state.horizon].exit - st.s + 120);
+    state.chart.dispatchAction({ type: 'dataZoom', startValue: a, endValue: b });
+    if (!scrollRow) $('chart').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  if (scrollRow) { const r = $('btTable').querySelector(`tr[data-sig="${sig}"]`); r && r.scrollIntoView({ block: 'nearest' }); }
+}
+
+const ODDS_H = [[3, 63], [6, 126], [12, 250], [24, 500]];
+const ODDS_B = [[0.10, Infinity, '高于 +10%'], [0.07, 0.10, '+7% ~ +10%'], [0.03, 0.07, '+3% ~ +7%'], [0, 0.03, '0 ~ +3%'],
+  [-0.05, 0, '−5% ~ 0'], [-0.10, -0.05, '−10% ~ −5%'], [-Infinity, -0.10, '低于 −10%']];
+function odds(key) {
+  const ck = 'odds:' + key; if (state.cache[ck]) return state.cache[ck];
+  const p = prep(key); let s0 = p.dates.findIndex(d => d >= '20060101'); if (s0 < 0) s0 = 0;
+  const c = p.closes.slice(s0), d = p.dates.slice(s0), ma = calcMA(c), L = c.length - 1;
+  const dev = c.map((x, i) => ma[i] == null ? null : x / ma[i] - 1), cur = dev[L];
+  const valid = []; for (let i = 0; i <= L; i++) if (dev[i] != null) valid.push(i);
+  const summ = sel => { const o = {}; for (const [m, h] of ODDS_H) {
+    const r = sel.filter(i => i + h <= L).map(i => c[i + h] / c[i] - 1).sort((a, b) => a - b);
+    o[m] = r.length < 30 ? { n: r.length } : { n: r.length, win: r.filter(x => x > 0).length / r.length, med: quantile(r, .5), p10: quantile(r, .1) }; } return o; };
+  const near = valid.filter(i => Math.abs(dev[i] - cur) <= 0.015);
+  const ttg = tgt => { const ts = near.filter(i => i + 500 <= L).map(i => { for (let j = i + 1; j <= Math.min(L, i + 1500); j++) if (c[j] / c[i] - 1 >= tgt) return j - i; return Infinity; }).sort((a, b) => a - b);
+    return ts.length < 30 ? null : { med: ts[Math.floor((ts.length - 1) * .5)], p90: ts[Math.floor((ts.length - 1) * .9)] }; };
+  const dd = near.filter(i => i + 250 <= L).map(i => { let m = c[i]; for (let j = i; j <= i + 250; j++) if (c[j] < m) m = c[j]; return m / c[i] - 1; }).sort((a, b) => a - b);
+  const buckets = ODDS_B.map(([lo, hi, lbl]) => ({ lo, hi, lbl, cur: cur >= lo && cur < hi, s: summ(valid.filter(i => dev[i] >= lo && dev[i] < hi)) }));
+  return (state.cache[ck] = { from: d[valid[0]], to: d[L], close: c[L], ma: ma[L], cur, nNear: near.length, near: summ(near),
+    t5: ttg(.05), t10: ttg(.10), dd: dd.length >= 30 ? { med: quantile(dd, .5), min: dd[0] } : null, buckets });
+}
+function renderOdds() {
+  const o = odds(state.index), pct = v => v == null ? '--' : (v * 100).toFixed(0) + '%';
+  const fT = t => t == null ? '--' : t === Infinity ? '超过 6 年' : t <= 21 ? `${t} 个交易日` : `约 ${(t / 21).toFixed(1)} 个月`;
+  $('oddsRule').textContent = `样本 ${fmtD(o.from)} ~ ${fmtD(o.to)}。当前收盘 ${fmtN(o.close)}，年线 ${fmtN(o.ma)}，偏离 ${fmtP(o.cur)}；` +
+    `统计偏离度在 ${fmtP(o.cur - .015, 1)} ~ ${fmtP(o.cur + .015, 1)} 的 ${o.nNear} 个交易日。`;
+  $('oddsTable').innerHTML = `<thead><tr><th>持有</th><th>胜率</th><th>收益中位数</th><th>较差 10%</th><th>样本</th></tr></thead><tbody>` +
+    ODDS_H.map(([m]) => { const x = o.near[m]; return `<tr><td>${m} 个月</td><td class="num">${pct(x.win)}</td><td class="num ${cls(x.med)}">${fmtP(x.med, 1)}</td>` +
+      `<td class="num ${cls(x.p10)}">${fmtP(x.p10, 1)}</td><td class="num">${x.n}</td></tr>`; }).join('') + '</tbody>';
+  const k = (l, v, s) => `<div><div class="lbl">${l}</div><div class="v num">${v}</div><div class="s">${s}</div></div>`;
+  $('oddsKpi').innerHTML = k('赚到 +5% 要多久', o.t5 ? fT(o.t5.med) : '--', `中位数；较慢的 10% 要 ${o.t5 ? fT(o.t5.p90) : '--'}`) +
+    k('赚到 +10% 要多久', o.t10 ? fT(o.t10.med) : '--', `中位数；较慢的 10% 要 ${o.t10 ? fT(o.t10.p90) : '--'}`) +
+    k('买入后一年内最大浮亏', o.dd ? `<span class="down">${fmtP(o.dd.med, 1)}</span>` : '--', `中位数；最差 ${o.dd ? fmtP(o.dd.min, 1) : '--'}`);
+  const lvl = v => o.ma * (1 + v), chg = v => lvl(v) / o.close - 1;
+  const rng = b => isFinite(b.lo) && isFinite(b.hi) ? [`${fmtN(lvl(b.lo), 0)} ~ ${fmtN(lvl(b.hi), 0)}`, `${fmtP(chg(b.lo), 1)} ~ ${fmtP(chg(b.hi), 1)}`]
+    : isFinite(b.lo) ? [`> ${fmtN(lvl(b.lo), 0)}`, `> ${fmtP(chg(b.lo), 1)}`] : [`< ${fmtN(lvl(b.hi), 0)}`, `< ${fmtP(chg(b.hi), 1)}`];
+  $('oddsBucket').innerHTML = `<thead><tr><th>偏离年线</th><th class="hm">对应点位</th><th>较现在</th><th>12 个月胜率</th><th>12 个月中位数</th><th>24 个月胜率</th><th class="hm">样本</th></tr></thead><tbody>` +
+    o.buckets.map(b => { const [lv, ch] = rng(b), x = b.s[12], y = b.s[24];
+      return `<tr class="${b.cur ? 'cur' : ''}"><td>${b.lbl}</td><td class="num hm">${lv}</td><td class="num">${b.cur ? '当前' : ch}</td>` +
+        `<td class="num">${pct(x.win)}</td><td class="num ${cls(x.med)}">${fmtP(x.med, 1)}</td><td class="num">${pct(y.win)}</td><td class="num hm">${x.n}</td></tr>`; }).join('') + '</tbody>';
+  const cb = o.buckets.find(b => b.cur), ok = o.buckets.filter(b => b.s[12].n >= 100 && b.s[12].med != null);
+  const best = ok.reduce((a, b) => b.s[12].med > a.s[12].med ? b : a, ok[0]), n12 = o.near[12];
+  let t = `现在买入持有 12 个月，历史胜率 <b>${pct(n12.win)}</b>，收益中位数 <b>${fmtP(n12.med, 1)}</b>。`;
+  if (best && cb && best !== cb) t += `12 个月收益中位数最高的是「${best.lbl}」档（较现在 ${rng(best)[1]}）：胜率 ${pct(best.s[12].win)}，中位数 ${fmtP(best.s[12].med, 1)}。`;
+  if (o.cur >= 0.10) t += '当前高于年线 10% 以上，历史上这一档一年胜率最低。';
+  $('oddsSum').innerHTML = t;
+}
+
+function getBt(p, st) { return backtest(p, state.stable, state.scope === 'all' ? 1 : st.s); }
+
+function syncSeg(id, attr, val) { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[attr] == String(val))); }
+function render() {
+  if (!state.data.indices[state.index]) state.index = Object.keys(state.data.indices)[0];
+  const p = prep(state.index), st = stats(p, state.years), bt = getBt(p, st);
+  syncSeg('rangeSeg', 'years', state.years); syncSeg('stableSeg', 'v', state.stable); syncSeg('scopeSeg', 'v', state.scope);
+  $('toggles').querySelectorAll('.tg').forEach(b => b.classList.toggle('on', !!state.show[b.dataset.k]));
+  renderIdxCards(); renderHero(p, st); renderOdds(); renderChart(p, st, bt); renderBacktest(p, st, bt);
+}
+
+/* ---------- 数据 ---------- */
+async function loadData(bust) {
+  if (window.__HONGLI_DATA__ && !bust) { state.data = window.__HONGLI_DATA__; }
+  else {
+    const r = await fetch('data.json' + (bust ? '?t=' + Date.now() : ''), { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('数据加载失败 HTTP ' + r.status);
+    state.data = await r.json();
+  }
+  state.cache = {}; render();
+}
+async function refresh() {
+  const btn = $('btnRefresh'), lbl = btn.querySelector('span');
+  btn.disabled = true; btn.classList.add('loading'); lbl.textContent = '采集中…';
+  try {
+    const r = await fetch('refresh', { method: 'POST', credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    await loadData(true); toast('已更新：' + state.data.updatedAt);
+  } catch (e) {
+    toast(window.__HONGLI_DATA__ ? '演示版：未连接采集服务，展示内置数据' : '刷新失败：' + e.message);
+  } finally { btn.disabled = false; btn.classList.remove('loading'); lbl.textContent = '刷新数据'; }
+}
+
+$('rangeSeg').querySelectorAll('button').forEach(b => b.onclick = () => { state.years = +b.dataset.years; save(); render(); });
+$('stableSeg').querySelectorAll('button').forEach(b => b.onclick = () => { state.stable = +b.dataset.v; state.sel = null; save(); render(); });
+$('scopeSeg').querySelectorAll('button').forEach(b => b.onclick = () => { state.scope = b.dataset.v; state.sel = null; save(); render(); });
+$('toggles').querySelectorAll('.tg').forEach(b => b.onclick = () => { state.show[b.dataset.k] = !state.show[b.dataset.k]; save(); render(); });
+$('btnRefresh').onclick = refresh;
+window.addEventListener('resize', () => state.chart && state.chart.resize());
+loadData().catch(e => { document.querySelector('.wrap').insertAdjacentHTML('beforeend', `<div class="card empty">${e.message}</div>`); });
+</script>
+</body>
+</html>
+
