@@ -1,11 +1,11 @@
 import { getRunnableSwitchRules, normalizeSwitchConfig } from './switchStrategyPort.js';
+import { fetchCollectorFundMetrics } from './collectorFundMetrics.js';
 
 export async function fetchSwitchCollectorSnapshot(codes = []) {
-  const base = process.env.MARKET_COLLECTOR_URL || 'http://127.0.0.1:18080';
   const requested = Array.from(new Set((codes || []).map(String).filter((c) => /^\d{6}$/.test(c)))).slice(0, 30);
-  const res = await fetch(`${base}/fund-metrics?codes=${requested.join(',')}`, { signal: AbortSignal.timeout(10000) });
-  if (!res.ok) throw Object.assign(new Error(`Market collector failed: HTTP ${res.status}`), { status: 502, code: 'SWITCH_TEST_COLLECTOR_FAILED' });
-  const payload = await res.json().catch(() => null);
+  const r = await fetchCollectorFundMetrics(requested);
+  if (!r.ok) throw Object.assign(new Error(`Market collector failed: HTTP ${r.status}`), { status: 502, code: 'SWITCH_TEST_COLLECTOR_FAILED' });
+  const payload = r.payload;
   const funds = {};
   for (const item of (payload && Array.isArray(payload.items) ? payload.items : [])) {
     const code = String(item?.code || '').trim();

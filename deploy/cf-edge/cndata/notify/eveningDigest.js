@@ -1,3 +1,4 @@
+import { fetchCollectorFundMetrics } from './collectorFundMetrics.js';
 // 盘后日报（交易日 14:30 发，收盘前还来得及操作）：实时溢价排名、今日限购变化、昨日份额异动，
 // 通过已配置的通知渠道推送给用户，并写入 DIGEST_PATH 供公开 API /api/notify/evening-digest 读取。
 // 当日行由 etf-history 12:30 构建（当日 PCF 限购 + 上一交易日份额）；溢价取 market-collector 实时 IOPV 口径，拿不到才回落净值口径。
@@ -18,9 +19,9 @@ export async function fetchLivePremiums(codes, todayShanghai, { fetchImpl = fetc
   const list = (codes || []).filter((c) => /^\d{6}$/.test(String(c))).slice(0, 30);
   if (!list.length) return {};
   try {
-    const res = await fetchImpl(`${COLLECTOR_URL}/fund-metrics?codes=${list.join(',')}`, { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) return {};
-    const payload = await res.json();
+    const r = await fetchCollectorFundMetrics(list, { fetchImpl });
+    if (!r.ok) return {};
+    const payload = r.payload;
     const out = {};
     for (const item of payload?.items || []) {
       const prem = Number(item?.premiumPercent);
