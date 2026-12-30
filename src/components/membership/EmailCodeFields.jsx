@@ -7,6 +7,7 @@ export function EmailCodeFields({ idPrefix, email, code, onEmailChange, onCodeCh
   const [cooldown, setCooldown] = useState(0);
   const [sending, setSending] = useState(false);
   const [hint, setHint] = useState('');
+  const [hintError, setHintError] = useState(false);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -15,14 +16,16 @@ export function EmailCodeFields({ idPrefix, email, code, onEmailChange, onCodeCh
   }, [cooldown]);
 
   async function send() {
-    if (!String(email || '').trim()) { setHint('请先填写邮箱'); return; }
+    if (!String(email || '').trim()) { setHintError(true); setHint('请先填写邮箱'); return; }
     setSending(true);
     setHint('');
+    setHintError(false);
     try {
       const result = await sendAccountEmailCode({ email, purpose });
       setCooldown(Number(result?.cooldownSeconds) || 60);
       setHint(`验证码已发到 ${result?.maskedAddress || email}，10 分钟内有效`);
     } catch (err) {
+      setHintError(true);
       setHint(err?.message || '验证码发送失败，请稍后重试');
     } finally {
       setSending(false);
@@ -39,7 +42,9 @@ export function EmailCodeFields({ idPrefix, email, code, onEmailChange, onCodeCh
         </button>
       </div>
       <input id={`${idPrefix}-code`} aria-label="邮箱验证码" className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => onCodeChange(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6 位邮箱验证码" />
-      {hint ? <p aria-live="polite" className="text-[11px] leading-4 text-slate-500">{hint}</p> : null}
+      {hint ? (
+        <p aria-live="polite" role={hintError ? 'alert' : undefined} className={hintError ? 'rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold leading-5 text-rose-600' : 'text-[11px] leading-4 text-slate-500'}>{hint}</p>
+      ) : null}
     </div>
   );
 }
