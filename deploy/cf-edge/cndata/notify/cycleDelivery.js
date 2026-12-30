@@ -94,9 +94,7 @@ async function sendViaBrevo(payload) {
 }
 
 const EMAIL_PROVIDERS = [
-  { name: 'resend', configured: () => Boolean(String(process.env.RESEND_TOKEN || '').trim()), send: sendViaResend },
-  { name: 'brevo', configured: () => Boolean(String(process.env.BREVO_API_KEY || '').trim()), send: sendViaBrevo },
-  // CF 迁移后：Worker 的 send_email 绑定（AuthDO 构造时挂到 globalThis.__aidcaEmail）
+  // 2026-12-30：CF 迁移后只用 Worker 的 send_email 绑定（AuthDO 构造时挂到 globalThis.__aidcaEmail），Resend/Brevo 停用。
   { name: 'cloudflare', configured: () => Boolean(globalThis.__aidcaEmail?.send), send: sendViaCloudflare }
 ];
 
@@ -160,7 +158,7 @@ async function deliverTestEmail(notification, settings) {
     return { channel: 'email', status: 'skipped', detail: '邮箱通知已关闭' };
   }
   if (!EMAIL_PROVIDERS.some((p) => p.configured())) {
-    return { channel: 'email', status: 'skipped', detail: 'cn 主机未配置邮件通道（RESEND_TOKEN/BREVO_API_KEY）' };
+    return { channel: 'email', status: 'skipped', detail: '邮件通道未配置（Worker send_email 绑定）' };
   }
   const { messageId, provider } = await sendEmailWithFallback({
     fromEmail: RESEND_FROM,

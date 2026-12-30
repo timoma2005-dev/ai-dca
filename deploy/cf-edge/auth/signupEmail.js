@@ -152,10 +152,19 @@ async function sendSignupViaBrevo({ to, code }) {
   if (!res.ok) throw new Error(`Brevo ${res.status}`);
 }
 
+// 2026-12-30：CF 迁移后只用 Worker 的 send_email 绑定（AuthDO 构造时挂到 globalThis.__aidcaEmail），Resend/Brevo 停用。
+async function sendSignupViaCloudflare({ to, code }) {
+  await globalThis.__aidcaEmail.send({
+    to,
+    from: { email: 'notify@freebacktrack.tech', name: 'AI-DCA' },
+    subject: `AI-DCA 验证码 ${code}`,
+    text: signupText(code),
+  });
+}
+
 export async function deliverVerificationEmail({ to, code }) {
   const providers = [
-    { name: 'resend', configured: () => Boolean(process.env.RESEND_TOKEN), send: sendSignupViaResend },
-    { name: 'brevo', configured: () => Boolean(process.env.BREVO_API_KEY), send: sendSignupViaBrevo },
+    { name: 'cloudflare', configured: () => Boolean(globalThis.__aidcaEmail?.send), send: sendSignupViaCloudflare },
   ];
   const failures = [];
   for (const provider of providers) {

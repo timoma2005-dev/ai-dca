@@ -144,19 +144,9 @@ async function deliverTestEmail(notification, settings) {
   if (!config.enabled) {
     return { channel: 'email', status: 'skipped', detail: '邮箱通知已关闭' };
   }
-  const token = String(process.env.RESEND_TOKEN || '').trim();
-  if (!token) {
-    if (!globalThis.__aidcaEmail?.send) return { channel: 'email', status: 'skipped', detail: 'cn 主机未配置 RESEND_TOKEN' };
-    const { messageId } = await sendViaCloudflare({ fromEmail: RESEND_FROM, to: config.address, subject: notification.title, text: notification.body });
-    return { channel: 'email', status: 'delivered', detail: `via cloudflare ${messageId}` };
-  }
-  const { messageId } = await sendViaResend({
-    fromEmail: RESEND_FROM,
-    to: config.address,
-    subject: notification.title,
-    text: notification.body
-  });
-  return { channel: 'email', status: 'delivered', detail: `via resend ${messageId}` };
+  if (!globalThis.__aidcaEmail?.send) return { channel: 'email', status: 'skipped', detail: '邮件通道未配置（Worker send_email 绑定）' };
+  const { messageId } = await sendViaCloudflare({ fromEmail: RESEND_FROM, to: config.address, subject: notification.title, text: notification.body });
+  return { channel: 'email', status: 'delivered', detail: `via cloudflare ${messageId}` };
 }
 
 async function deliverTestChannel(notification, channel, settings) {

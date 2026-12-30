@@ -46,6 +46,10 @@ class_name = "AuthDO"
 name = "ROTATOR"
 class_name = "RotatorDO"
 
+[[durable_objects.bindings]]
+name = "PULLBACK"
+class_name = "PullbackDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["AuthDO"]
@@ -53,6 +57,15 @@ new_sqlite_classes = ["AuthDO"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["RotatorDO"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["PullbackDO"]
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.txt"]
+fallthrough = true
 
 [triggers]
 crons = ["45 1 * * 1-5", "30 4 * * 1-5", "30 14 * * 1-5"]

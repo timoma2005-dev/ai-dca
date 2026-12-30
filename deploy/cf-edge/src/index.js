@@ -1,5 +1,6 @@
 export { AuthDO } from './authDo.js';
 export { RotatorDO } from './rotatorDo.js';
+export { PullbackDO } from './pullbackDo.js';
 import { updateEtfHistory } from './etfHistory.js';
 // ai-dca CN 应急前端：静态文件存 KV（key = 路径），/api/* 转发云端 Worker。
 const UPSTREAM = 'https://api.freebacktrack.tech';
@@ -79,6 +80,17 @@ async function etfHistory(request, url, env) {
   return new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' } });
 }
 
+// 回调助手：原 nginx auth_request(api:pullback) → AuthDO /check，再转 PullbackDO。
+async function pullback(request, url, env) {
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method Not Allowed', { status: 405 });
+  const auth = env.AUTH.get(env.AUTH.idFromName('main'));
+  const ch = new Headers();
+  for (const k of ['authorization', 'cookie']) if (request.headers.get(k)) ch.set(k, request.headers.get(k));
+  const check = await auth.fetch(new Request(new URL('/api/sync/auth/check?perm=api:pullback', url.origin), { headers: ch }));
+  if (!check.ok) return new Response(await check.text(), { status: check.status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+  return env.PULLBACK.get(env.PULLBACK.idFromName('main')).fetch(new Request(request.url, { method: 'GET' }));
+}
+
 export default {
   async scheduled(event, env, ctx) {
     // 份额历史：工作日北京 09:45 / 12:30 / 22:30
@@ -100,6 +112,8 @@ export default {
     }
     if (url.pathname.startsWith('/api/rotator/')) return rotator(request, url, env);
     if (url.pathname.startsWith('/api/etf-history/')) return etfHistory(request, url, env);
+    if (url.pathname.startsWith('/__admin/pullback/')) return env.PULLBACK.get(env.PULLBACK.idFromName('main')).fetch(new Request(new URL(url.pathname.replace('/__admin/pullback', '/__admin') + url.search, url.origin), request));
+    if (url.pathname === '/api/pullback' || url.pathname.startsWith('/api/pullback/')) return pullback(request, url, env);
     if (url.pathname.startsWith('/api/sync/auth/') || url.pathname.startsWith('/__admin/')) {
       const stub = env.AUTH.get(env.AUTH.idFromName('main'));
       const headers = new Headers(request.headers);
