@@ -112,6 +112,8 @@ export default {
     }
     if (url.pathname === '/__admin/switch-guide-run' && request.headers.get('x-admin-token') === env.ADMIN_TOKEN && env.ADMIN_TOKEN) return Response.json(await updateSwitchGuides(env));
     if (url.pathname === '/api/notify/switch/guide') return switchGuideRoute(request, url, env);
+    // 原服务器 market-collector 的服务端回测（/api/market-collector/backtest）已随宕机下线；回 502 让前端自动改用浏览器 JS 引擎。
+    if (url.pathname.startsWith('/api/market-collector/')) return Response.json({ ok: false, error: '服务端回测暂不可用，已改用浏览器引擎' }, { status: 502 });
     const cnPath = cnDataPath(url.pathname);
     if (cnPath) {
       const stub = env.AUTH.get(env.AUTH.idFromName('main'));
