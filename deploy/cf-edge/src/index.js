@@ -3,6 +3,7 @@ export { RotatorDO } from './rotatorDo.js';
 export { PullbackDO } from './pullbackDo.js';
 import { updateEtfHistory } from './etfHistory.js';
 import { hongli, refreshHongli } from './hongli.js';
+import { switchGuideRoute, updateSwitchGuides } from './switchGuide.js';
 // ai-dca CN 应急前端：静态文件存 KV（key = 路径），/api/* 转发云端 Worker。
 const UPSTREAM = 'https://api.freebacktrack.tech';
 const TYPES = { html: 'text/html; charset=utf-8', js: 'application/javascript; charset=utf-8', mjs: 'application/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', woff: 'font/woff', webmanifest: 'application/manifest+json', xml: 'application/xml', map: 'application/json' };
@@ -99,6 +100,8 @@ export default {
       ctx.waitUntil(refreshHongli(env).then((r) => console.log('[hongli]', JSON.stringify(r))).catch((e) => console.error('[hongli]', e?.stack || e)));
       return;
     }
+    // 换基引导日线溢价：随份额历史一起（09:45 / 12:30 / 22:30）
+    ctx.waitUntil(updateSwitchGuides(env).then((r) => console.log('[switch-guide]', JSON.stringify(r))).catch((e) => console.error('[switch-guide]', e?.stack || e)));
     // 份额历史：工作日北京 09:45 / 12:30 / 22:30
     ctx.waitUntil(updateEtfHistory(env).then((r) => console.log('[etf-history]', JSON.stringify(r))).catch((e) => console.error('[etf-history]', e?.stack || e)));
   },
@@ -107,6 +110,8 @@ export default {
     if (url.pathname === '/__admin/etf-history-run' && request.headers.get('x-admin-token') === env.ADMIN_TOKEN && env.ADMIN_TOKEN) {
       return Response.json(await updateEtfHistory(env));
     }
+    if (url.pathname === '/__admin/switch-guide-run' && request.headers.get('x-admin-token') === env.ADMIN_TOKEN && env.ADMIN_TOKEN) return Response.json(await updateSwitchGuides(env));
+    if (url.pathname === '/api/notify/switch/guide') return switchGuideRoute(request, url, env);
     const cnPath = cnDataPath(url.pathname);
     if (cnPath) {
       const stub = env.AUTH.get(env.AUTH.idFromName('main'));

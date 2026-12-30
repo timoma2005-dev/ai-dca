@@ -32,10 +32,13 @@ export async function refreshHongli(env) {
 }
 
 export async function hongli(request, url, env) {
+  // echarts 是公开库，不鉴权（免得 iframe 里脚本单独失败）
+  if (url.pathname === '/api/hongli/static/vendor/echarts.min.js') return new Response(ECHARTS_JS, { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
   const auth = env.AUTH.get(env.AUTH.idFromName('main'));
   const ch = new Headers();
   for (const k of ['authorization', 'cookie']) if (request.headers.get(k)) ch.set(k, request.headers.get(k));
-  const check = await auth.fetch(new Request(new URL('/api/sync/auth/check?perm=api:hongli', url.origin), { headers: ch }));
+  const admin = env.ADMIN_TOKEN && request.headers.get('x-admin-token') === env.ADMIN_TOKEN;
+  const check = admin ? { ok: true } : await auth.fetch(new Request(new URL('/api/sync/auth/check?perm=api:hongli', url.origin), { headers: ch }));
   if (!check.ok) return new Response(await check.text(), { status: check.status, headers: { 'content-type': 'application/json; charset=utf-8' } });
   const path = url.pathname.replace(/^\/api\/hongli/, '').replace(/\/$/, '');
   if (request.method === 'POST' && path === '/refresh') {
@@ -43,7 +46,6 @@ export async function hongli(request, url, env) {
   }
   if (!['GET', 'HEAD'].includes(request.method)) return json({ ok: false, error: 'method not allowed' }, 405);
   if (path === '/embed') return new Response(EMBED_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
-  if (path === '/static/vendor/echarts.min.js') return new Response(ECHARTS_JS, { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
   if (path === '/data.json' || path === '/data/index_data.json') {
     const body = await env.ASSETS.get(KEY, { type: 'arrayBuffer' });
     return body ? new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } }) : json({ ok: false, error: '数据尚未采集' }, 404);
