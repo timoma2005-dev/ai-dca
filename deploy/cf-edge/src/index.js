@@ -4,6 +4,7 @@ export { PullbackDO } from './pullbackDo.js';
 import { updateEtfHistory } from './etfHistory.js';
 import { hongli, refreshHongli } from './hongli.js';
 import { switchGuideRoute, updateSwitchGuides } from './switchGuide.js';
+import { updateHomePremium, importHomePremiumCache, premiumHistoryRoute, demoTeaserRoute } from './homePremium.js';
 // ai-dca CN 应急前端：静态文件存 KV（key = 路径），/api/* 转发云端 Worker。
 const UPSTREAM = 'https://api.freebacktrack.tech';
 const TYPES = { html: 'text/html; charset=utf-8', js: 'application/javascript; charset=utf-8', mjs: 'application/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', woff: 'font/woff', webmanifest: 'application/manifest+json', xml: 'application/xml', map: 'application/json' };
@@ -70,7 +71,7 @@ async function rotator(request, url, env) {
 
 // 份额「历史」页签：原 nginx auth_request(api:etf-history) + 静态 JSON → KV /__data/etf-history/*.json
 async function etfHistory(request, url, env) {
-  const m = url.pathname.match(/^\/api\/etf-history\/([0-9]{6}|index)\.json$/);
+  const m = url.pathname.match(/^\/api\/etf-history\/([0-9]{6}|index|home-premium)\.json$/);
   if (!m) return new Response('not found', { status: 404 });
   const auth = env.AUTH.get(env.AUTH.idFromName('main'));
   const ch = new Headers();
@@ -102,6 +103,8 @@ export default {
     }
     // 换基引导日线溢价：随份额历史一起（09:45 / 12:30 / 22:30）
     ctx.waitUntil(updateSwitchGuides(env).then((r) => console.log('[switch-guide]', JSON.stringify(r))).catch((e) => console.error('[switch-guide]', e?.stack || e)));
+    // 首页长周期溢价（原 12:45 / 22:45，这里随份额历史 cron）
+    ctx.waitUntil(updateHomePremium(env).then((r) => console.log('[home-premium]', JSON.stringify(r))).catch((e) => console.error('[home-premium]', e?.stack || e)));
     // 份额历史：工作日北京 09:45 / 12:30 / 22:30
     ctx.waitUntil(updateEtfHistory(env).then((r) => console.log('[etf-history]', JSON.stringify(r))).catch((e) => console.error('[etf-history]', e?.stack || e)));
   },
@@ -113,6 +116,14 @@ export default {
     if (url.pathname === '/__admin/switch-guide-run' && request.headers.get('x-admin-token') === env.ADMIN_TOKEN && env.ADMIN_TOKEN) return Response.json(await updateSwitchGuides(env));
     if (url.pathname === '/api/notify/switch/guide') return switchGuideRoute(request, url, env);
     // 原服务器 market-collector 的服务端回测（/api/market-collector/backtest）已随宕机下线；回 502 让前端自动改用浏览器 JS 引擎。
+    if (url.pathname.startsWith('/api/market-collector/premium/')) return (await premiumHistoryRoute(url, env)) || new Response('{"error":"not_found"}', { status: 404 });
+    if (url.pathname.startsWith('/api/notify/demo-teaser/')) { const r = await demoTeaserRoute(request, url, env); if (r) return r; }
+    if (url.pathname.startsWith('/__admin/home-premium') && env.ADMIN_TOKEN && request.headers.get('x-admin-token') === env.ADMIN_TOKEN) {
+      return Response.json(request.method === 'POST' ? await importHomePremiumCache(env, await request.json()) : await updateHomePremium(env));
+    }
+    if (url.pathname === '/api/market-collector/health') return Response.json({ ok: true, edge: true });
+    // GoatCounter（原 CN 机 :8085）随服务器下线：静默 204，避免回落到 SPA 首页 HTML。
+    if (url.pathname === '/gc/count' || url.pathname === '/gc/count.js') return new Response(null, { status: 204 });
     if (url.pathname.startsWith('/api/market-collector/')) return Response.json({ ok: false, error: '服务端回测暂不可用，已改用浏览器引擎' }, { status: 502 });
     const cnPath = cnDataPath(url.pathname);
     if (cnPath) {
