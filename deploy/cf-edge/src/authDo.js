@@ -6,6 +6,9 @@ import { installFetchRouting } from './fetchRouting.js';
 import { processOnce as authSyncOnce } from '../auth/syncWorker.js';
 import { processOnce as cnSyncOnce } from '../cndata/syncDaemon.js';
 import { deliverNotification, loadTestDeliverySettings } from '../cndata/notify/testDelivery.js';
+import { runMonitorTick } from '../cndata/notify/switchMonitor.js';
+import { isInTradingSession } from '../cndata/notify/switchStrategyPort.js';
+const SWITCH_TICK_MS = 3000; // 切换策略监控：交易时段每 3 秒一次（原 cn-data switchMonitorLoop 每秒）
 
 const SYNC_INTERVAL_MS = 30000;
 
@@ -52,6 +55,20 @@ export class AuthDO extends DurableObject {
   }
   // 原 auth syncWorker（5s）+ cn-data syncDaemon（30s）：把 outbox 推到 CF 云端 Worker（D1 副本、notify 规则）。
   async alarm() {
+    const inSession = isInTradingSession(new Date());
+    if (inSession) {
+      try {
+        const summary = await runMonitorTick(this.db, { now: new Date() });
+        if ((summary.triggered || 0) > 0 || (summary.pushed || 0) > 0 || summary.error || (summary.skipped && summary.skipped !== 'outside-trading-session' && summary.skipped !== 'no-switch-clients')) {
+          console.log('[switch-monitor]', JSON.stringify(summary));
+        }
+      } catch (err) { console.error('[switch-monitor] tick failed', err?.message || err); }
+    }
+    if (Date.now() - (this.lastSync || 0) < SYNC_INTERVAL_MS - 1000) {
+      await this.ctx.storage.setAlarm(Date.now() + (inSession ? SWITCH_TICK_MS : SYNC_INTERVAL_MS));
+      return;
+    }
+    this.lastSync = Date.now();
     const report = {};
     try {
       if (this.env.INTERNAL_SYNC_TOKEN) {
@@ -68,7 +85,7 @@ export class AuthDO extends DurableObject {
       console.error('[do-alarm] sync failed', err?.message || err);
     }
     if (report.auth?.processed || report.cn?.processed) console.log('[do-alarm]', JSON.stringify(report));
-    await this.ctx.storage.setAlarm(Date.now() + SYNC_INTERVAL_MS);
+    await this.ctx.storage.setAlarm(Date.now() + (isInTradingSession(new Date()) ? SWITCH_TICK_MS : SYNC_INTERVAL_MS));
   }
 
   // 一次性公告：写进每个用户的「通知记录」，配了 Bark / Server酱 / 邮箱的同时推送。按 noticeId 去重，可分批（offset/limit）。
@@ -103,6 +120,13 @@ export class AuthDO extends DurableObject {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/__admin/')) {
       if (request.headers.get('x-admin-token') !== this.env.ADMIN_TOKEN || !this.env.ADMIN_TOKEN) return new Response('forbidden', { status: 403 });
+      if (url.pathname === '/__admin/switch-tick-dry') {
+        // 演练：指定时间跑一次切换监控，不推送不写状态以外的东西（deliver 打桩）
+        const sent = [];
+        const now = new Date(url.searchParams.get('at') || Date.now());
+        const summary = await runMonitorTick(this.db, { now, deliver: async (_db, account, n) => { sent.push({ user: account?.username || account?.userId, title: n?.title }); return { events: [] }; } });
+        return Response.json({ summary, sent });
+      }
       if (url.pathname === '/__admin/exec' && request.method === 'POST') {
         const stmts = await request.json();
         let n = 0;
