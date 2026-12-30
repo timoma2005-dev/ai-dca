@@ -2,6 +2,7 @@ export { AuthDO } from './authDo.js';
 export { RotatorDO } from './rotatorDo.js';
 export { PullbackDO } from './pullbackDo.js';
 import { updateEtfHistory } from './etfHistory.js';
+import { hongli, refreshHongli } from './hongli.js';
 // ai-dca CN 应急前端：静态文件存 KV（key = 路径），/api/* 转发云端 Worker。
 const UPSTREAM = 'https://api.freebacktrack.tech';
 const TYPES = { html: 'text/html; charset=utf-8', js: 'application/javascript; charset=utf-8', mjs: 'application/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', woff: 'font/woff', webmanifest: 'application/manifest+json', xml: 'application/xml', map: 'application/json' };
@@ -93,6 +94,11 @@ async function pullback(request, url, env) {
 
 export default {
   async scheduled(event, env, ctx) {
+    if (event.cron === '5 11 * * 1-5') {
+      // 红利低波：工作日北京 19:05
+      ctx.waitUntil(refreshHongli(env).then((r) => console.log('[hongli]', JSON.stringify(r))).catch((e) => console.error('[hongli]', e?.stack || e)));
+      return;
+    }
     // 份额历史：工作日北京 09:45 / 12:30 / 22:30
     ctx.waitUntil(updateEtfHistory(env).then((r) => console.log('[etf-history]', JSON.stringify(r))).catch((e) => console.error('[etf-history]', e?.stack || e)));
   },
@@ -113,6 +119,8 @@ export default {
     if (url.pathname.startsWith('/api/rotator/')) return rotator(request, url, env);
     if (url.pathname.startsWith('/api/etf-history/')) return etfHistory(request, url, env);
     if (url.pathname.startsWith('/__admin/pullback/')) return env.PULLBACK.get(env.PULLBACK.idFromName('main')).fetch(new Request(new URL(url.pathname.replace('/__admin/pullback', '/__admin') + url.search, url.origin), request));
+    if (url.pathname === '/__admin/hongli-refresh' && request.headers.get('x-admin-token') === env.ADMIN_TOKEN && env.ADMIN_TOKEN) return Response.json(await refreshHongli(env));
+    if (url.pathname.startsWith('/api/hongli/')) return hongli(request, url, env);
     if (url.pathname === '/api/pullback' || url.pathname.startsWith('/api/pullback/')) return pullback(request, url, env);
     if (url.pathname.startsWith('/api/sync/auth/') || url.pathname.startsWith('/__admin/')) {
       const stub = env.AUTH.get(env.AUTH.idFromName('main'));
