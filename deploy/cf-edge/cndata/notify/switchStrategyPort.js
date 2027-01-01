@@ -1,3 +1,4 @@
+import { isChinaMarketHoliday } from './detectionSupport.js';
 const FUND_CODE_PATTERN = /^\d{6}$/;
 export const MAX_CANDIDATES = 20;
 export const MAX_SWITCH_RULES = 12;
@@ -272,6 +273,7 @@ export function getShanghaiHourMinute(date = new Date()) {
 export function isInTradingSession(date = new Date()) {
   const { weekday, hour, minute } = getShanghaiHourMinute(date);
   if (weekday === 'Sat' || weekday === 'Sun') return false;
+  if (isChinaMarketHoliday(getShanghaiDateKey(date))) return false; // 法定休市（元旦等）
   const m = hour * 60 + minute;
   // 上午：09:30-11:30；下午：13:00-15:00。
   if (m >= 570 && m <= 690) return true;

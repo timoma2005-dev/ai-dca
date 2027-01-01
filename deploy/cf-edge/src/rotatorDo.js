@@ -1,3 +1,4 @@
+import { isChinaMarketHoliday } from '../cndata/notify/detectionSupport.js';
 import { DurableObject } from 'cloudflare:workers';
 
 // 日内轮动（2026-12-29 服务器宕机后在 CF 上重建）：每个池一个 DO（idFromName(pool)）。
@@ -94,12 +95,13 @@ export class RotatorDO extends DurableObject {
 
   nextAlarm(now = Date.now()) {
     const t = sh(now);
-    const weekday = t.wd >= 1 && t.wd <= 5;
+    const weekday = t.wd >= 1 && t.wd <= 5 && !isChinaMarketHoliday(t.day);
     if (weekday && t.min >= 9 * 60 + 14 && t.min < 15 * 60 + 41) return now + TICK_MS;
     // 盘外：下一个 09:14（周末顺延）
     let d = new Date(Date.parse(`${t.day}T09:14:00+08:00`));
     if (now >= d.getTime()) d = new Date(d.getTime() + 86400e3);
-    while ([0, 6].includes(new Date(d.getTime() + 8 * 3600e3).getUTCDay())) d = new Date(d.getTime() + 86400e3);
+    const shDay = (x) => new Date(x.getTime() + 8 * 3600e3);
+    while ([0, 6].includes(shDay(d).getUTCDay()) || isChinaMarketHoliday(shDay(d).toISOString().slice(0, 10))) d = new Date(d.getTime() + 86400e3);
     return d.getTime();
   }
   async ensureAlarm() { if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(this.nextAlarm()); }
