@@ -54,6 +54,15 @@ async function serveAsset(request, env, path) {
   return new Response(res.body, { status: res.status, headers });
 }
 
+// 公众号文章存档（原服务器 /var/www/wechat 静态站）随 12-29 宕机丢失、未备份；恢复前 /wechat/* 返回提示页，避免 iframe 套进 SPA 白屏。
+const WECHAT_PLACEHOLDER = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>文章存档恢复中</title>
+<style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#1f2937}.w{max-width:520px;margin:0 auto;padding:64px 24px;text-align:center}h1{font-size:20px;margin:0 0 12px}p{font-size:15px;line-height:1.7;color:#6b7280;margin:0}</style></head>
+<body><div class="w"><h1>文章存档恢复中</h1><p>服务器迁移后，公众号文章存档暂时无法访问，正在恢复。<br>其它功能不受影响。</p></div>
+<script>try{parent.postMessage({type:'wechat-article:height',height:document.documentElement.scrollHeight},location.origin)}catch(e){}</script></body></html>`;
+function wechatPlaceholder(request) {
+  return new Response(request.method === 'HEAD' ? null : WECHAT_PLACEHOLDER, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
+}
+
 // 日内轮动：原 nginx auth_request(api:rotator) → 这里先问 AuthDO /check，再按池转 RotatorDO。
 async function rotator(request, url, env) {
   const auth = env.AUTH.get(env.AUTH.idFromName('main'));
@@ -157,6 +166,7 @@ export default {
     if (path.startsWith('/__data')) return new Response('Not Found', { status: 404 });
     const hit = await serveAsset(request, env, path);
     if (hit) return hit;
+    if (path.startsWith('/wechat/')) return wechatPlaceholder(request);
     const last = path.split('/').pop();
     if (last.includes('.') && !last.endsWith('.html')) return new Response('Not Found', { status: 404 });
     return (await serveAsset(request, env, '/index.html')) || new Response('Not Found', { status: 404 });
